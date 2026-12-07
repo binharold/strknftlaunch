@@ -216,26 +216,55 @@ Keep the reveal images and metadata **out of this public repository** until reve
 
 ### Launching StarkQuanta Genesis (provably fair)
 
-Genesis has 3,333 tokens in five tiers (1,333 ML-DSA-44, 900 Falcon-512, 600 SLH-DSA-128s, 367 ML-DSA-87, 133 Falcon-1024) at 33 STRK. Token IDs are minted in order, so anyone who saw the tier list before the end of the mint could pick the rare ones. The rule is simple: **no reveal metadata exists until the mint is over**, and the shuffle is seeded by something nobody controls.
+Genesis has 3,333 tokens in five tiers (1,333 ML-DSA-44, 900 Falcon-512, 600 SLH-DSA-128s, 367 ML-DSA-87, 133 Falcon-1024) at 33 STRK. Token IDs are minted in order, so anyone who saw the tier list while tokens could still be minted could pick the rare ones. The rule is simple: **no reveal metadata exists until nobody can mint any more**, and the shuffle is seeded by something nobody controls.
 
-**Before the mint**
+**Live collection:** `0x0760206fcfac39ddfb4095c1206deb573a651ea8ebf6d0c23311a6f6a5c2ee9b` (`SQPQ`, 33 STRK, 3,333, wallet limit 5, 5% royalty). Launched on 7 December 2026, verified, token #1 minted by the owner with **Mint #1 (Owner first mint)**. It is set as `genesisCollection` and `featured` in `site/config.js`.
 
-1. Upload the five tier images and `unrevealed.<ext>` as one images folder (the tier art may be public; which token gets which tier is still unknown).
-2. In **Creator Studio → Metadata ZIP**, choose *StarkQuanta Genesis*, paste the images folder URI and click **Download unrevealed.json only**. Upload that file **on its own** and keep its `ipfs://` link.
-3. Announce publicly: *"The Genesis shuffle seed is the hash of Starknet block N"*, with N a block that will exist only after the planned sell-out.
-4. Launch in `create.html`: name `StarkQuanta Genesis`, price `33`, supply `3333`, metadata **Hidden until reveal** with the `unrevealed.json` link, start **Later**.
-5. In `platform.html`, verify the collection. Put its address in `genesisCollection` (home page button) and `featured` in `site/config.js`, then push.
-6. In `manage.html`, use **Mint #1 (Owner first mint)**: one transaction opens the lock, buys token #1 at 33 STRK and locks it again. Then set the public start time.
+#### The seed rule
 
-**After the sell-out**
+> **Seed = the hash of Starknet block B + 100**, where **B** is the block of the transaction that mints the last token (#3,333), or, if the sale is closed early, the block of the `reduce_max_supply` transaction that cuts the supply to the minted count.
 
-1. When block N exists, copy its hash from Voyager.
-2. In **Metadata ZIP**, paste the hash as the seed and download `starkquanta-genesis-metadata.zip`. Note the seed and the fingerprint shown.
-3. Upload the extracted `metadata` folder, test it with the Reveal Verifier, then **Reveal** in `manage.html` with `ipfs://<folder CID>/`.
-4. Publish the seed and the fingerprint. Anyone can check any token in **Verify a Genesis token**.
-5. Once everything is right, **Freeze** the metadata.
+Announce this rule word for word, pinned, before the public mint. The collection description says the same in short form (*"seeded by hash(final_block + 100)"*): it means the hash **of block number** B + 100, not a hash with 100 added.
 
-**The shuffle, exactly** (implemented in `site/ipfs-tools.js`, reproducible in any language):
+Why it is fair:
+
+- When B happens, block B + 100 does not exist yet (about 3 minutes later at ~1.7 s per block), so nobody, the creator included, can know or choose the seed.
+- From block B on, nobody can mint: either the supply is full, or `reduce_max_supply` set it to the minted count, and it can never be raised again. The seed cannot be used to pick rare tokens.
+- It needs no end date and does not depend on how fast blocks are produced.
+
+Two things the contract does **not** do for you:
+
+- There is no mint end time, and `reveal` does not stop minting. If the sale does not sell out, it must be closed with **Reduce max supply**.
+- **Pause sale** alone is not enough: `set_sale_active` can be switched back on. Pausing as well is fine, but B is always the block of the `reduce_max_supply` transaction.
+
+#### Before the mint (done for the live collection)
+
+1. Upload **one folder** to IPFS with exactly `ml-dsa-44.png`, `falcon-512.png`, `slh-dsa-128s.png`, `ml-dsa-87.png`, `falcon-1024.png` and `unrevealed.png` (use the same extension everywhere and pick it in the tool). The tier art may be public: which token gets which tier is still unknown. Nothing else goes in this folder.
+2. In **Creator Studio → Metadata ZIP**, choose *StarkQuanta Genesis*, paste `ipfs://<images folder CID>/` and click **Download unrevealed.json only**. Upload that file **on its own** and keep its `ipfs://` link. Do not build the metadata ZIP yet.
+3. Launch in `create.html`: name `StarkQuanta Genesis`, symbol `SQPQ`, price `33`, supply `3333`, metadata **Hidden until reveal → My own pre-reveal metadata** with the `unrevealed.json` link, payout and royalty to your own wallet.
+4. In `platform.html`, verify the collection. Put its address in `genesisCollection` (home page button) and `featured` in `site/config.js`, then deploy.
+5. In `manage.html`, use **Mint #1 (Owner first mint)**. If the sale is locked, one transaction opens it, buys token #1 at 33 STRK and locks it again. Then set the public start time, or leave the sale open.
+6. Announce the seed rule (above) before people start minting.
+
+#### Closing early (only if it does not sell out)
+
+1. In `manage.html`, **Reduce max supply** to the current minted count. This is irreversible and ends the mint for good.
+2. Open that transaction on Voyager and note its block number: this is **B**.
+
+If the supply was cut to M, tokens #1 to #M get the first M entries of the shuffled deck. The tier counts then differ from 1,333 / 900 / 600 / 367 / 133, but every token was still drawn from the same fair shuffle. The ZIP still holds files 1 to 3,333; the ones above M are never used, because those tokens can never exist.
+
+#### After the sale
+
+1. Find **B**: on Voyager, open the transaction that minted the last token (in its `Minted` event, `first_token_id + quantity − 1 = 3333`) or the `reduce_max_supply` transaction, and read its block number.
+2. Wait until block **B + 100** exists and copy its **block hash** from Voyager.
+3. In **Metadata ZIP**, paste that hash as the seed and download `starkquanta-genesis-metadata.zip`. Note the seed and the fingerprint shown.
+4. Upload the extracted `metadata` folder, test it with the Reveal Verifier, then **Reveal** in `manage.html` with `ipfs://<folder CID>/`.
+5. Publish B, B + 100, the seed and the fingerprint. Anyone can check any token in **Verify a Genesis token**.
+6. Once everything is right, **Freeze** the metadata.
+
+#### The shuffle, exactly
+
+Implemented in `site/ipfs-tools.js`, reproducible in any language:
 
 - A seed of the form `0x…` is normalized to lowercase `0x` + 64 hex digits; any other seed text is used as typed (trimmed).
 - `key = SHA-256(UTF-8("starkquanta-genesis-v1:" + seed))`; `block[n] = SHA-256(key || uint32_be(n))` for n = 0, 1, 2, …; each block gives eight big-endian uint32 draws, used in order.
