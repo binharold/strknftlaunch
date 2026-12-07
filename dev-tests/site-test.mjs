@@ -338,7 +338,13 @@ async function connectWallet(page) {
 }
 
 const text = (page, sel) => page.locator(sel).first().innerText();
-const shot = async (page, name) => { await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(150); await page.screenshot({ path: path.join(SHOTS, name + ".png"), fullPage: false }); };
+const shot = async (page, name) => {
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(150);
+  await page.screenshot({ path: path.join(SHOTS, name + ".png"), fullPage: false });
+  // FULL=1 also saves full-page captures for design review.
+  if (process.env.FULL) await page.screenshot({ path: path.join(SHOTS, name + "-full.png"), fullPage: true });
+};
 
 // ---------------------------------------------------------------------------
 // Tests
@@ -353,6 +359,7 @@ const browser = await chromium.launch();
   await page.waitForSelector("#msg:not([hidden])");
   check((await text(page, "#msg")).includes("opens soon"), "A1 preview mode: home explains the launchpad opens soon");
   check((await text(page, "#statCount")) === "Soon", "A2 preview mode: stats show Soon");
+  await shot(page, "home-preview");
   check((await page.title()).startsWith("STRK NFT Launch"), "A3 platform name fills the title");
   await page.goto(BASE + "collection.html?c=" + a64(0xc011ec7000n));
   await page.waitForSelector(".banner-danger");
