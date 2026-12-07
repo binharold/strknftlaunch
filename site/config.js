@@ -31,12 +31,13 @@ window.LPCONFIG = {
   // (restrict that key to your site's domain in the provider dashboard: it is public here).
   rpcUrls: {
     mainnet: [
-      "https://api.zan.top/public/starknet-mainnet/rpc/v0_10",
       "https://starknet-rpc.publicnode.com",
+      "https://api.zan.top/public/starknet-mainnet/rpc/v0_10",
     ],
     sepolia: [
-      "https://api.zan.top/public/starknet-sepolia/rpc/v0_10",
       "https://starknet-sepolia-rpc.publicnode.com",
+      "https://starknet-sepolia.drpc.org",
+      "https://api.zan.top/public/starknet-sepolia/rpc/v0_10",
     ],
   },
 
