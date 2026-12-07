@@ -2,6 +2,7 @@
 name = "strknftlaunch"
 version = "1.0.0"
 edition = "2024_07"
+license = "MIT"
 
 # Built for Scarb 2.18.0 + Starknet Foundry 0.64.0.
 # Installation: https://docs.swmansion.com/scarb  and  https://foundry-rs.github.io/starknet-foundry
