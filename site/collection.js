@@ -26,6 +26,30 @@
   };
 
   // ------------------------------------------------------------------
+  // Search engines: one canonical URL per collection; keep missing, foreign
+  // and removed collections out of search results.
+  // ------------------------------------------------------------------
+  function headTag(selector, create) {
+    let n = document.head.querySelector(selector);
+    if (!n) { n = create(); document.head.append(n); }
+    return n;
+  }
+
+  function seoIndexable(name) {
+    const site = typeof (window.LPCONFIG || {}).siteUrl === "string" ? window.LPCONFIG.siteUrl.replace(/\/+$/, "") : "";
+    if (/^https:\/\/[^/]+$/.test(site)) {
+      headTag('link[rel="canonical"]', () => el("link", { rel: "canonical" })).href = `${site}/collection?c=${address}`;
+    }
+    const label = (name || "this collection").slice(0, 64);
+    headTag('meta[name="description"]', () => el("meta", { name: "description" }))
+      .setAttribute("content", `Mint ${label} NFTs on Starknet with STRK on ${LP.platformName}. Paid mints only, settled straight to the creator in one transaction.`);
+  }
+
+  function seoNoindex() {
+    headTag('meta[name="robots"]', () => el("meta", { name: "robots" })).setAttribute("content", "noindex");
+  }
+
+  // ------------------------------------------------------------------
   // Banners & profile
   // ------------------------------------------------------------------
   function banner(kind, icon, title, text) {
@@ -45,6 +69,7 @@
   function renderProfile() {
     $("cName").textContent = st.name || "Untitled collection";
     document.title = `${st.name || "Collection"} — ${LP.platformName}`;
+    if (!st.entry.hidden) seoIndexable(st.name);
     const chips = [LP.trustChip(st.entry)];
     if (st.symbol) chips.push(LP.chip(st.symbol));
     chips.push(el("span", { className: "small muted" }, "by ",
@@ -602,7 +627,7 @@
   async function init() {
     LP.initChrome();
     if (!LP.factory) { fatal("Launchpad not live yet", "The launchpad factory has not been configured on this site."); return; }
-    if (!address) { fatal("No collection selected", "This link is missing a valid collection address. Pick a collection from the home page."); return; }
+    if (!address) { seoNoindex(); fatal("No collection selected", "This link is missing a valid collection address. Pick a collection from the home page."); return; }
 
     let v;
     try {
@@ -612,6 +637,7 @@
       return;
     }
     if (!v.ok) {
+      seoNoindex();
       fatal("Not a collection of this launchpad",
         "This address was not created by the launchpad factory. The site will not interact with it. If someone sent you this link, it may be a scam.");
       return;
@@ -619,6 +645,7 @@
     st.entry = v.entry;
     if (st.entry.hidden) {
       st.blocked = "Removed";
+      seoNoindex();
       banner("danger", "✕", "Removed by the platform",
         "This collection was reported as unsafe and removed from the launchpad. Minting from this site is disabled.");
     } else if (!st.entry.verified) {

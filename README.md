@@ -13,11 +13,11 @@ Launch ERC-721 collections in minutes with no code and no approval queue — pai
   <img src="https://img.shields.io/badge/Starknet-Cairo%202.18-ec796b?style=for-the-badge" alt="Starknet Cairo 2.18" />
   <img src="https://img.shields.io/badge/OpenZeppelin-4.0.1-38bdf8?style=for-the-badge" alt="OpenZeppelin Cairo 4.0.1" />
   <img src="https://img.shields.io/badge/Foundry%20Tests-105%20Passing-34d399?style=for-the-badge" alt="105 Foundry Tests" />
-  <img src="https://img.shields.io/badge/E2E%20Checks-143%20Passing-34d399?style=for-the-badge" alt="143 E2E Checks" />
+  <img src="https://img.shields.io/badge/E2E%20Checks-116%20Passing-34d399?style=for-the-badge" alt="116 E2E Checks" />
   <img src="https://img.shields.io/badge/Frontend-Zero%20Dependencies-0d1118?style=for-the-badge" alt="Zero Dependencies" />
 </p>
 
-[Live Site](https://starkquanta.com/) · [Interface Previews](#interface-previews) · [On-Chain Guarantees](#on-chain-guarantees) · [Architecture](#protocol-architecture) · [Deployment Guide](DEPLOYMENT.md) · [Security Notes](SECURITY.md)
+[Live Site](https://starkquanta.com/) · [Creator Guide](https://starkquanta.com/guide) · [Interface Previews](#interface-previews) · [On-Chain Guarantees](#on-chain-guarantees) · [Architecture](#protocol-architecture) · [Deployment Guide](DEPLOYMENT.md) · [Security Notes](SECURITY.md)
 
 </div>
 
@@ -25,11 +25,11 @@ Launch ERC-721 collections in minutes with no code and no approval queue — pai
 
 ## Live Site
 
-- **Production URL:** **https://starkquanta.com/**
+- **Production URL:** **https://starkquanta.com/** (Cloudflare Pages; a mirror stays at https://binharold.github.io/strknftlaunch/ and points search engines to the main domain with canonical tags)
 - **Zero-Build Static App:** Pure semantic HTML, vanilla CSS, self-hosted fonts, and zero-dependency ES modules (`site/`), protected by a strict `Content-Security-Policy` with zero `innerHTML` usage and zero third-party scripts.
 - **Preview Mode vs. Live Mode:** Controlled solely via [`site/config.js`](site/config.js).
   - When `factoryAddress` is empty (`""`), the site automatically runs in **Preview Mode** so visitors can inspect the UI, walk through the 5-step collection launch wizard, and review the on-chain rules before contracts are deployed.
-  - Once you deploy [`LaunchpadFactory`](contracts/src/launchpad_factory.cairo) and paste its address into `site/config.js`, pushing to `main` automatically deploys the live dApp via GitHub Pages.
+  - Once you deploy [`LaunchpadFactory`](contracts/src/launchpad_factory.cairo) and paste its address into `site/config.js`, pushing to `main` automatically deploys the live dApp to Cloudflare Pages and GitHub Pages.
 
 ---
 

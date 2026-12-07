@@ -140,10 +140,16 @@ Cloudflare Pages reads `site/_headers`, so the full security headers (including 
 2. **Workers & Pages → Create → Pages → Connect to Git**, pick this repository.
 3. Build settings: framework preset **None**, build command **empty**, build output directory **`site`**. Deploy.
 4. In the new project: **Custom domains → Set up a custom domain** → `starkquanta.com`, then add `www.starkquanta.com` too. Cloudflare creates the DNS records itself because the domain is in the same account.
-5. Once `https://starkquanta.com` loads, replace `https://binharold.github.io/strknftlaunch/` with `https://starkquanta.com/` in the `og:` and `twitter:` tags of the HTML pages, in `site/sitemap.xml`, `site/robots.txt` and the README, then push.
+5. The site already uses `https://starkquanta.com` for canonical links, social previews (`og:` / `twitter:` tags), `site/sitemap.xml`, `site/robots.txt` and `siteUrl` in `site/config.js`. If you ever move to another domain, change it in those places.
 6. If you put a domain-restricted RPC key in `site/config.js`, allow `starkquanta.com` in the provider's dashboard.
 
-GitHub Pages keeps working at the old address, so nothing breaks during the switch.
+GitHub Pages keeps serving a mirror at the old address. Its canonical tags point to starkquanta.com, so search engines index only the main domain. `site/_headers` also marks the `*.pages.dev` copies `noindex`.
+
+### Search engines
+
+1. **Google Search Console** (search.google.com/search-console): add a **Domain** property for `starkquanta.com`, copy the TXT record it shows, add it in **Cloudflare → DNS → Records** (type TXT, name `@`), then click Verify. Under **Sitemaps**, submit `https://starkquanta.com/sitemap.xml`.
+2. **Bing Webmaster Tools** (bing.com/webmasters): sign in and choose **Import from Google Search Console**. Bing also feeds several AI search tools.
+3. After launching a featured collection, add its page (`https://starkquanta.com/collection?c=0x…`) to `site/sitemap.xml`.
 
 ## 7. Test on Sepolia
 

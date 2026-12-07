@@ -5,6 +5,10 @@ window.LPCONFIG = {
   // Name shown in the header, titles and footer.
   platformName: "StarkQuanta",
 
+  // Public address of the site (no trailing slash). Used for canonical links on
+  // collection pages so search engines index one URL per collection.
+  siteUrl: "https://starkquanta.com",
+
   // "mainnet" or "sepolia" (launch and test everything on Sepolia first!)
   network: "mainnet",
 

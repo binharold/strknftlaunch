@@ -1,6 +1,6 @@
+# Private pages (manage, platform admin, 404) carry a noindex tag instead of a
+# Disallow rule: search engines must be able to crawl them to see that tag.
 User-agent: *
 Allow: /
-Disallow: /manage.html
-Disallow: /platform.html
 
 Sitemap: https://starkquanta.com/sitemap.xml
