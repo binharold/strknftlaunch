@@ -23,17 +23,16 @@ window.LPCONFIG = {
   featured: [],
 
   // Public JSON-RPC endpoints, tried in order with automatic failover.
-  // For more reliability put a free endpoint from Alchemy / Infura / Chainstack FIRST.
+  // For launch day put a free endpoint from Alchemy / Infura / Chainstack FIRST
+  // (restrict that key to your site's domain in the provider dashboard: it is public here).
   rpcUrls: {
     mainnet: [
       "https://api.zan.top/public/starknet-mainnet/rpc/v0_10",
       "https://starknet-rpc.publicnode.com",
-      "https://rpc.starknet.lava.build",
     ],
     sepolia: [
       "https://api.zan.top/public/starknet-sepolia/rpc/v0_10",
       "https://starknet-sepolia-rpc.publicnode.com",
-      "https://rpc.starknet-testnet.lava.build",
     ],
   },
 
