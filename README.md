@@ -38,10 +38,12 @@ Launch ERC-721 collections in minutes with no code and no approval queue — pai
 | Explore & Discovery | Collection Mint Page |
 | :---: | :---: |
 | ![Home](previews/home-desktop.jpg) | ![Collection](previews/collection-desktop.jpg) |
-| **5-Step Launch Wizard** | **Creator Management Panel** |
-| ![Launch](previews/create-desktop.jpg) | ![Creator panel](previews/manage-desktop.jpg) |
-| **Platform Admin Dashboard** | **Responsive Mobile Views** |
-| ![Platform admin](previews/platform-desktop.jpg) | <img src="previews/home-mobile.jpg" width="190" alt="Home on mobile" /> <img src="previews/collection-mobile.jpg" width="190" alt="Collection on mobile" /> |
+| **5-Step Launch Wizard** | **Creator Studio (IPFS & Metadata)** |
+| ![Launch](previews/create-desktop.jpg) | ![Creator Studio](previews/tools-desktop.jpg) |
+| **Creator Management Panel** | **Platform Admin Dashboard** |
+| ![Creator panel](previews/manage-desktop.jpg) | ![Platform admin](previews/platform-desktop.jpg) |
+| **Mobile Explore** | **Mobile Collection** |
+| <img src="previews/home-mobile.jpg" width="190" alt="Home on mobile" /> | <img src="previews/collection-mobile.jpg" width="190" alt="Collection on mobile" /> |
 
 ---
 
@@ -49,15 +51,18 @@ Launch ERC-721 collections in minutes with no code and no approval queue — pai
 
 ### For Creators
 - **Permissionless Deployment:** Anyone can deploy an independent [`LaunchCollection`](contracts/src/launch_collection.cairo) owned solely by their wallet — no whitelist or manual review needed to go live.
+- **Built-in Creator Studio ([`tools.html`](site/tools.html) + [`ipfs-tools.js`](site/ipfs-tools.js)):** Client-side Pinata IPFS uploader (`sessionStorage`-scoped JWT), zero-API-key offline `metadata/1..N` PKZIP builder (no `.json` suffix), live reveal/URI verifier with `.json` extension trap detection, and STRK launch economics calculator.
+- **Smart Launch Wizard ([`create.html`](site/create.html)):** Auto-saved `sessionStorage` draft, inline Pinata image uploaders, live URI verification before deployment, and one-click deep links pre-filled straight from Creator Studio.
 - **Instant Revenue Settlement:** Every mint routes the creator share straight to the payout wallet in the same transaction; the contract never holds funds.
 - **On-Chain Collection Profile:** Store collection description, avatar, banner, website, X, and Discord metadata directly on-chain (`data:` URI JSON) without relying on a backend.
-- **Pre-Reveal & Irreversible Freeze:** Launch with shared placeholder metadata to prevent rarity sniping, reveal with `ipfs://<CID>/` when ready, and permanently lock metadata via `freeze_metadata`.
+- **Pre-Reveal & Irreversible Freeze:** Launch with shared placeholder metadata to prevent rarity sniping, verify & reveal with `ipfs://<CID>/` from [`manage.html`](site/manage.html) (plus one-click mint link copy), and permanently lock metadata via `freeze_metadata`.
 - **Live Controls:** Pause/resume sales, schedule a launch timestamp, adjust mint price (`> 0`), update wallet limits, change payout address/royalty (`<= 10%`), or reduce max supply.
 
 ### For Collectors
-- **One-Transaction Minting:** Bundles an **exact-amount** STRK `approve` (`price * quantity`, never unlimited allowances) and `mint(quantity)` into a single Starknet wallet multicall.
+- **Discovery, Search & Sorting:** Filter drops by status (`All` / `Live` / `Upcoming` / `Sold out`), toggle *Verified only*, search by name or `0x` address, and sort by newest, price (`Low → High` / `High → Low`), or most minted.
+- **One-Transaction Minting:** Bundles an **exact-amount** STRK `approve` (`price * quantity`, never unlimited allowances) and `mint(quantity)` into a single Starknet wallet multicall, with a one-tap **Max** quantity button and Sepolia STRK faucet link on low balance.
 - **Chain-Synced Countdowns:** Countdown timers derive directly from the Starknet block timestamp returned by `launch_info()`, preventing local clock skew.
-- **On-Chain Gallery & Inspector:** Browse all minted tokens or filter by **Mine**, inspect token attributes and on-chain ownership, and verify contract addresses with one-click copy.
+- **On-Chain Gallery & Inspector:** Browse all minted tokens or filter by **Mine**, step across tokens using **Prev / Next** controls or arrow keys (`←` / `→`), inspect attributes & ownership, share collection links, or jump straight to Voyager.
 - **Explicit Trust Signals:** Clear `Verified`, `Unverified`, and `Removed` badges protect buyers against copycats while keeping underlying Starknet contracts unstoppable.
 
 ---
@@ -108,11 +113,13 @@ flowchart LR
 
 | Page | Purpose |
 | :--- | :--- |
-| [`index.html`](site/index.html) | Explore collections (`All` / `Live` / `Upcoming` / `Sold out`, *Verified only* toggle, search by name or `0x` address), featured spotlight, protocol telemetry, rules, and FAQ |
-| [`collection.html`](site/collection.html) | Collection profile, live chain countdown, quantity picker, live creator/fee split bar, exact-amount `approve + mint` multicall, and on-chain NFT gallery (`All` / `Mine`) |
-| [`create.html`](site/create.html) | 5-step launch wizard with live card & payout preview, strict field validation matching Cairo checks, and on-chain profile encoding |
-| [`manage.html`](site/manage.html) | Creator control panel: pause/resume, schedule start, update price/wallet limits, reduce max supply, update payout/royalty, reveal & freeze metadata, edit profile |
+| [`index.html`](site/index.html) | Explore collections (`All` / `Live` / `Upcoming` / `Sold out`, *Verified only* toggle, search by name or `0x` address, sort by newest/price/mints), featured spotlight, protocol telemetry, rules, and FAQ |
+| [`collection.html`](site/collection.html) | Collection profile, Share & Voyager quick actions, live chain countdown, `Max` quantity picker, Sepolia faucet helper, live split bar, `approve + mint` multicall, and NFT gallery (`All` / `Mine` + Prev/Next modal) |
+| [`create.html`](site/create.html) | 5-step launch wizard with auto-saved draft, inline Pinata IPFS uploaders, live URI verification, query-param pre-fill, live card & payout preview, and on-chain profile encoding |
+| [`tools.html`](site/tools.html) | Creator Studio ([`ipfs-tools.js`](site/ipfs-tools.js)): client-side Pinata IPFS uploader, offline extensionless `metadata/1..N` PKZIP builder, live reveal URI verifier (catches `.json` traps), and STRK economics calculator |
+| [`manage.html`](site/manage.html) | Creator control panel: copy mint link, pause/resume, schedule start, update price/wallet limits, reduce max supply, update payout/royalty, live-verify reveal URIs & freeze metadata, edit profile |
 | [`platform.html`](site/platform.html) | Platform owner dashboard: adjust fee for future collections, set platform treasury, toggle launch pause, verify or hide collections |
+| [`404.html`](site/404.html) + SEO/PWA | Custom 404 fallback page paired with [`robots.txt`](site/robots.txt), [`sitemap.xml`](site/sitemap.xml), and [`manifest.webmanifest`](site/manifest.webmanifest) |
 
 **Trust Enforcement on the Frontend:**
 - **Verified:** Platform owner confirmed creator identity on official channels.
@@ -170,6 +177,10 @@ contracts/                  Cairo 2.18 contracts (Scarb package "strknftlaunch")
   tests/test_launchpad.cairo
 site/                       Static frontend published directly to GitHub Pages
   config.js                 Network, factoryAddress, RPCs, IPFS gateways & links
+  ipfs-tools.js             PKZIP builder, Pinata uploader & reveal verifier
+  tools.html / tools.js     Creator Studio page
+  404.html, robots.txt,     Custom fallback, search indexing & PWA manifest
+  sitemap.xml, *.webmanifest
   assets/                   Self-hosted WOFF2 fonts, favicon, grain & OG cover
 dev-tests/                  Playwright + starknet.js end-to-end test suite
 previews/                   Hero banner and UI screenshots

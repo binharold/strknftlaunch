@@ -10,6 +10,7 @@
   <title>My collections — STRK NFT Launch</title>
   <meta name="theme-color" content="#05060b">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -24,6 +25,7 @@
       <nav class="topnav" aria-label="Primary">
         <a href="index.html#explore">Explore</a>
         <a href="create.html">Launch</a>
+        <a href="tools.html">Tools</a>
         <a href="manage.html" aria-current="page">My collections</a>
       </nav>
       <button class="btn btn-ghost btn-sm" id="walletBtn" type="button">Connect wallet</button>
@@ -43,7 +45,7 @@
       <p class="msg" id="listMsg" hidden></p>
       <div class="panel" id="openBox">
         <h3>Open a collection by address</h3>
-        <p class="panel-sub">For collections whose ownership was transferred to you.</p>
+        <p class="panel-sub">For collections whose ownership was moved to you.</p>
         <div class="row-wrap"><input id="openAddr" type="text" placeholder="0x…" spellcheck="false" class="search"><button class="btn btn-ghost" id="openBtn" type="button">Open</button></div>
       </div>
     </div>
@@ -58,6 +60,7 @@
         </div>
         <div class="row-wrap">
           <a class="btn btn-ghost" id="pageLink">Open mint page</a>
+          <button class="btn btn-ghost" id="copyMintLink" type="button">Copy mint link</button>
           <a class="btn btn-ghost" href="manage.html">All my collections</a>
         </div>
       </div>
@@ -121,13 +124,14 @@
           <p class="panel-sub" id="metaState"></p>
           <div class="action">
             <label class="label" for="hiddenInput">Pre-reveal metadata (placeholder JSON)</label>
-            <div class="row-wrap"><input id="hiddenInput" type="text" spellcheck="false"><button class="btn btn-ghost" id="hiddenBtn" type="button">Update</button></div>
+            <div class="row-wrap"><input id="hiddenInput" type="text" spellcheck="false"><button class="btn btn-ghost" id="testHiddenManageBtn" type="button">Test</button><button class="btn btn-ghost" id="hiddenBtn" type="button">Update</button></div>
           </div>
           <div class="action">
             <label class="label" for="revealInput">Reveal: metadata folder (must end with “/”)</label>
-            <div class="row-wrap"><input id="revealInput" type="text" placeholder="ipfs://<folder CID>/" spellcheck="false"><button class="btn btn-primary" id="revealBtn" type="button">Reveal</button></div>
-            <span class="hint small muted">Token 7 will read &lt;folder&gt;7. You can reveal again to fix mistakes until you freeze.</span>
+            <div class="row-wrap"><input id="revealInput" type="text" placeholder="ipfs://<folder CID>/" spellcheck="false"><button class="btn btn-ghost" id="testRevealManageBtn" type="button">Test</button><button class="btn btn-primary" id="revealBtn" type="button">Reveal</button></div>
+            <span class="hint small muted">Token 7 will read &lt;folder&gt;7. You can reveal again to fix mistakes until you freeze. <a href="tools.html#zip">Generate metadata ZIP →</a></span>
           </div>
+          <div id="metaVerifyResult" class="verify-wrap" hidden></div>
           <div class="action">
             <label class="label" for="freezeInput">Freeze metadata forever: type FREEZE</label>
             <div class="row-wrap"><input id="freezeInput" type="text" autocomplete="off"><button class="btn btn-danger" id="freezeBtn" type="button">Freeze</button></div>
@@ -160,6 +164,7 @@
       <div class="footer-links">
         <a href="index.html#rules">Rules</a>
         <a href="index.html#faq">FAQ</a>
+        <a href="tools.html">Creator Studio</a>
         <a id="xLink" hidden target="_blank" rel="noopener noreferrer">X</a>
         <a id="discordLink" hidden target="_blank" rel="noopener noreferrer">Discord</a>
         <a id="sourceLink" hidden target="_blank" rel="noopener noreferrer">Source code</a>
@@ -170,6 +175,7 @@
 
   <script src="config.js"></script>
   <script src="lib.js"></script>
+  <script src="ipfs-tools.js"></script>
   <script src="manage.js"></script>
 </body>
 </html>

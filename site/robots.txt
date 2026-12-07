@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /manage.html
+Disallow: /platform.html
+
+Sitemap: https://binharold.github.io/strknftlaunch/sitemap.xml

@@ -1,0 +1,361 @@
+/* STRK NFT Launch — Client-side IPFS upload (Pinata), offline PKZIP metadata builder,
+ * and live metadata / reveal verifier. Zero dependencies, strict CSP safe, no innerHTML. */
+(() => {
+  "use strict";
+  const LP = window.LP;
+  const { el } = LP;
+
+  const PINATA_URL = "https://api.pinata.cloud/pinning/pinFileToIPFS";
+  const SESSION_KEY = "lppinata";
+
+  // ------------------------------------------------------------------
+  // CRC-32 + Pure Vanilla PKZIP Builder (Store / method 0, UTF-8)
+  // ------------------------------------------------------------------
+  const CRC_TABLE = (() => {
+    const t = new Uint32Array(256);
+    for (let i = 0; i < 256; i++) {
+      let c = i;
+      for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+      t[i] = c >>> 0;
+    }
+    return t;
+  })();
+
+  function crc32(bytes) {
+    let c = 0xffffffff;
+    for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xff] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  }
+
+  function dosTimeDate(d = new Date()) {
+    const time = ((d.getHours() & 0x1f) << 11) | ((d.getMinutes() & 0x3f) << 5) | ((d.getSeconds() >> 1) & 0x1f);
+    const yr = Math.max(0, d.getFullYear() - 1980) & 0x7f;
+    const date = (yr << 9) | (((d.getMonth() + 1) & 0x0f) << 5) | (d.getDate() & 0x1f);
+    return { time, date };
+  }
+
+  /** files: [{ name: "metadata/1", data: Uint8Array }] -> Blob("application/zip") */
+  function buildZip(files) {
+    const enc = new TextEncoder();
+    const { time, date } = dosTimeDate();
+    const localParts = [];
+    const centralParts = [];
+    let offset = 0;
+
+    for (const f of files) {
+      const nameBytes = enc.encode(String(f.name || ""));
+      const data = f.data instanceof Uint8Array ? f.data : enc.encode(String(f.data || ""));
+      const crc = crc32(data);
+      const size = data.length;
+
+      // Local file header (30 bytes + nameBytes)
+      const lh = new ArrayBuffer(30);
+      const lv = new DataView(lh);
+      lv.setUint32(0, 0x04034b50, true);
+      lv.setUint16(4, 20, true);      // version needed
+      lv.setUint16(6, 0x0800, true);  // UTF-8 filename flag
+      lv.setUint16(8, 0, true);       // compression: 0 (store)
+      lv.setUint16(10, time, true);
+      lv.setUint16(12, date, true);
+      lv.setUint32(14, crc, true);
+      lv.setUint32(18, size, true);
+      lv.setUint32(22, size, true);
+      lv.setUint16(26, nameBytes.length, true);
+      lv.setUint16(28, 0, true);
+
+      localParts.push(new Uint8Array(lh), nameBytes, data);
+
+      // Central directory header (46 bytes + nameBytes)
+      const ch = new ArrayBuffer(46);
+      const cv = new DataView(ch);
+      cv.setUint32(0, 0x02014b50, true);
+      cv.setUint16(4, 20, true);
+      cv.setUint16(6, 20, true);
+      cv.setUint16(8, 0x0800, true);
+      cv.setUint16(10, 0, true);
+      cv.setUint16(12, time, true);
+      cv.setUint16(14, date, true);
+      cv.setUint32(16, crc, true);
+      cv.setUint32(20, size, true);
+      cv.setUint32(24, size, true);
+      cv.setUint16(28, nameBytes.length, true);
+      cv.setUint16(30, 0, true);
+      cv.setUint16(32, 0, true);
+      cv.setUint16(34, 0, true);
+      cv.setUint16(36, 0, true);
+      cv.setUint32(38, 0, true);
+      cv.setUint32(42, offset, true);
+
+      centralParts.push(new Uint8Array(ch), nameBytes);
+      offset += 30 + nameBytes.length + size;
+    }
+
+    let cdSize = 0;
+    for (const p of centralParts) cdSize += p.length;
+
+    const eocd = new ArrayBuffer(22);
+    const ev = new DataView(eocd);
+    ev.setUint32(0, 0x06054b50, true);
+    ev.setUint16(4, 0, true);
+    ev.setUint16(6, 0, true);
+    ev.setUint16(8, files.length, true);
+    ev.setUint16(10, files.length, true);
+    ev.setUint32(12, cdSize, true);
+    ev.setUint32(16, offset, true);
+    ev.setUint16(20, 0, true);
+
+    return new Blob([...localParts, ...centralParts, new Uint8Array(eocd)], { type: "application/zip" });
+  }
+
+  function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  }
+
+  // ------------------------------------------------------------------
+  // Extensionless Metadata Generator (1, 2, 3...)
+  // ------------------------------------------------------------------
+  function parseAttributesText(str) {
+    return String(str || "")
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .slice(0, 40)
+      .map((line) => {
+        const idx = line.indexOf(":");
+        if (idx === -1) return null;
+        const trait_type = line.slice(0, idx).trim();
+        const value = line.slice(idx + 1).trim();
+        return trait_type && value ? { trait_type, value } : null;
+      })
+      .filter(Boolean);
+  }
+
+  function generateMetadataFiles(opts) {
+    const enc = new TextEncoder();
+    const name = String(opts.name || "Untitled").trim() || "Untitled";
+    const description = String(opts.description || "").trim();
+    const supply = Math.max(1, Math.min(10000, Math.floor(Number(opts.supply) || 1)));
+    const imageMode = opts.imageMode === "single" ? "single" : "folder";
+    const rawBase = String(opts.imagesBaseUri || "").trim();
+    const imagesBase = rawBase && !rawBase.endsWith("/") ? rawBase + "/" : rawBase;
+    const ext = String(opts.imageExt || "png").replace(/^\./, "").trim();
+    const singleImage = String(opts.singleImageUri || "").trim();
+    const attrs = Array.isArray(opts.attributes) ? opts.attributes : parseAttributesText(opts.attributes);
+
+    const out = [];
+    for (let i = 1; i <= supply; i++) {
+      const image = imageMode === "single"
+        ? singleImage
+        : imagesBase + i + (ext ? "." + ext : "");
+      const meta = { name: `${name} #${i}` };
+      if (description) meta.description = description;
+      if (image) meta.image = image;
+      if (attrs.length) meta.attributes = attrs;
+      const jsonString = JSON.stringify(meta, null, 2);
+      out.push({ name: `metadata/${i}`, rawName: String(i), jsonString, data: enc.encode(jsonString) });
+    }
+    return out;
+  }
+
+  // ------------------------------------------------------------------
+  // Client-Side Pinata IPFS Uploader (JWT kept only in sessionStorage)
+  // ------------------------------------------------------------------
+  function getPinataJwt() {
+    try { return sessionStorage.getItem(SESSION_KEY) || ""; } catch (_) { return ""; }
+  }
+
+  function setPinataJwt(jwt) {
+    const clean = String(jwt || "").trim();
+    try {
+      if (clean) sessionStorage.setItem(SESSION_KEY, clean);
+      else sessionStorage.removeItem(SESSION_KEY);
+    } catch (_) {}
+    return clean;
+  }
+
+  async function pinFile(file, jwt, name) {
+    const token = String(jwt || "").trim();
+    if (!token) throw new Error("Enter your Pinata JWT first.");
+    const fd = new FormData();
+    fd.append("file", file, name || (file && file.name) || "asset");
+    fd.append("pinataOptions", JSON.stringify({ cidVersion: 1 }));
+    if (name) fd.append("pinataMetadata", JSON.stringify({ name }));
+
+    const res = await fetch(PINATA_URL, {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token },
+      body: fd,
+    });
+    if (!res.ok) {
+      const txt = await res.text().catch(() => "");
+      throw new Error(`Pinata error (${res.status}): ${txt.slice(0, 120) || "Upload failed"}`);
+    }
+    const json = await res.json();
+    if (!json || !json.IpfsHash) throw new Error("Invalid response from Pinata.");
+    return "ipfs://" + json.IpfsHash;
+  }
+
+  async function pinDirectory(entries, jwt, folderName = "collection") {
+    const token = String(jwt || "").trim();
+    if (!token) throw new Error("Enter your Pinata JWT first.");
+    if (!Array.isArray(entries) || !entries.length) throw new Error("No files selected.");
+    const safeFolder = String(folderName || "collection").replace(/[^A-Za-z0-9_\-]/g, "_") || "collection";
+    const fd = new FormData();
+    for (const entry of entries) {
+      const rel = String(entry.relPath || "").replace(/^\/+/, "");
+      fd.append("file", entry.blob, `${safeFolder}/${rel}`);
+    }
+    fd.append("pinataOptions", JSON.stringify({ cidVersion: 1, wrapWithDirectory: false }));
+    fd.append("pinataMetadata", JSON.stringify({ name: safeFolder }));
+
+    const res = await fetch(PINATA_URL, {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token },
+      body: fd,
+    });
+    if (!res.ok) {
+      const txt = await res.text().catch(() => "");
+      throw new Error(`Pinata error (${res.status}): ${txt.slice(0, 120) || "Directory upload failed"}`);
+    }
+    const json = await res.json();
+    if (!json || !json.IpfsHash) throw new Error("Invalid response from Pinata.");
+    return `ipfs://${json.IpfsHash}/`;
+  }
+
+  function readFileAsDataUrl(file) {
+    return new Promise((resolve, reject) => {
+      const fr = new FileReader();
+      fr.onload = () => resolve(String(fr.result || ""));
+      fr.onerror = () => reject(new Error("Could not read file."));
+      fr.readAsDataURL(file);
+    });
+  }
+
+  // ------------------------------------------------------------------
+  // Live Metadata & Reveal Verifier (.json extension mistake detector)
+  // ------------------------------------------------------------------
+  async function freshFetchJson(uri) {
+    const inline = LP.parseDataJson(uri);
+    if (inline !== undefined) {
+      return inline ? { ok: true, json: inline } : { ok: false, reason: "invalid-json" };
+    }
+    const candidates = LP.httpCandidates(uri, false);
+    if (!candidates.length) return { ok: false, reason: "invalid-uri" };
+    let sawHttpError = false;
+    let sawBadJson = false;
+    for (const url of candidates) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 15000);
+      try {
+        const res = await fetch(url, { signal: ctrl.signal, credentials: "omit", referrerPolicy: "no-referrer" });
+        if (!res.ok) { sawHttpError = true; continue; }
+        const text = await res.text();
+        if (text.length > 200000) { sawBadJson = true; continue; }
+        const j = JSON.parse(text);
+        if (j && typeof j === "object" && !Array.isArray(j)) return { ok: true, json: j, url };
+        sawBadJson = true;
+      } catch (_) {
+        sawHttpError = true;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    return { ok: false, reason: sawBadJson && !sawHttpError ? "invalid-json" : "unreachable" };
+  }
+
+  async function inspectUri(uri, { folder = false, tokenId = 1 } = {}) {
+    const rawUri = String(uri || "").trim();
+    const id = Math.max(1, Math.floor(Number(tokenId) || 1));
+    if (!rawUri) return { ok: false, reason: "empty", targetUri: "", hint: "Enter a metadata URI first." };
+    if (folder && !rawUri.endsWith("/")) {
+      return { ok: false, reason: "missing-slash", targetUri: rawUri, hint: 'Base URI must end with "/" so token ' + id + " resolves to " + rawUri + "/" + id + "." };
+    }
+    const targetUri = folder ? rawUri + id : rawUri;
+    const primary = await freshFetchJson(targetUri);
+    if (primary.ok) {
+      const meta = LP.parseTokenMeta(primary.json);
+      return { ok: true, targetUri, meta, raw: primary.json };
+    }
+    if (primary.reason === "invalid-uri") {
+      return { ok: false, reason: "invalid-uri", targetUri, hint: "Use a valid ipfs://, ar://, https:// or data:application/json link." };
+    }
+    if (folder) {
+      const jsonProbe = await freshFetchJson(targetUri + ".json");
+      if (jsonProbe.ok) {
+        return {
+          ok: false,
+          reason: "json-extension",
+          targetUri,
+          hint: `Found ${id}.json, but Starknet LaunchCollection reads ${targetUri} with NO .json extension. Rename files to 1, 2, 3… or generate a ready-to-upload folder in Creator Tools.`,
+        };
+      }
+    }
+    return {
+      ok: false,
+      reason: primary.reason,
+      targetUri,
+      hint: primary.reason === "invalid-json"
+        ? `Fetched ${targetUri}, but it is not a valid JSON object.`
+        : `Could not fetch metadata from ${targetUri}. Make sure the file is pinned and public on IPFS/HTTPS.`,
+    };
+  }
+
+  function renderInspectBox(container, result) {
+    if (!container) return;
+    if (!result) { container.replaceChildren(); container.hidden = true; return; }
+    container.hidden = false;
+
+    if (!result.ok) {
+      container.replaceChildren(
+        el("div", { className: "verify-card is-error", role: "alert" },
+          el("span", { className: "icon", text: "!" }),
+          el("div", null,
+            el("b", { text: result.reason === "json-extension" ? "Found .json extension mismatch" : "Metadata check failed" }),
+            el("p", { className: "small", text: result.hint }),
+            result.targetUri ? el("p", { className: "mono small muted break", text: "Checked: " + result.targetUri }) : null)));
+      return;
+    }
+
+    const m = result.meta || { name: "", description: "", images: [], attrs: [] };
+    const media = el("div", { className: "media verify-thumb" });
+    const img = el("img", { alt: m.name || "NFT preview", decoding: "async" });
+    media.appendChild(img);
+    if (m.images.length) LP.setImage(img, m.images);
+    else media.classList.add("broken");
+
+    const info = el("div", { className: "verify-meta" },
+      el("div", { className: "row-wrap" },
+        el("span", { className: "chip chip-verified", text: "✓ Valid ERC-721 metadata" }),
+        m.images.length ? el("span", { className: "chip", text: "Image linked" }) : el("span", { className: "chip chip-warn", text: "No image field" })),
+      el("b", { text: m.name || "(No name field)" }),
+      m.description ? el("p", { className: "small muted", text: m.description.slice(0, 180) }) : null,
+      el("p", { className: "mono small muted break", text: "Resolved: " + result.targetUri }),
+      m.attrs.length
+        ? el("div", { className: "verify-traits" },
+            ...m.attrs.slice(0, 6).map(([k, v]) => el("span", { className: "chip", text: `${k}: ${v}` })))
+        : null);
+
+    container.replaceChildren(el("div", { className: "verify-card is-ok" }, media, info));
+  }
+
+  window.LPTools = Object.freeze({
+    buildZip,
+    downloadBlob,
+    parseAttributesText,
+    generateMetadataFiles,
+    getPinataJwt,
+    setPinataJwt,
+    pinFile,
+    pinDirectory,
+    readFileAsDataUrl,
+    inspectUri,
+    renderInspectBox,
+  });
+})();

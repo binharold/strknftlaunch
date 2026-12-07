@@ -1,0 +1,16 @@
+{
+  "name": "STRK NFT Launch",
+  "short_name": "STRK Launch",
+  "description": "Permissionless ERC-721 NFT launchpad on Starknet. Paid STRK mints only.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#05060b",
+  "theme_color": "#05060b",
+  "icons": [
+    {
+      "src": "assets/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

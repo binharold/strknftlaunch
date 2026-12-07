@@ -185,10 +185,70 @@
     if (list.length) LP.setImage($("pvImg"), list); else $("pvImg").removeAttribute("src");
   }
 
+  const DRAFT_KEY = "lp_create_draft";
+  const DRAFT_IDS = ["fName", "fSymbol", "fDesc", "fImage", "fBanner", "fWebsite", "fX", "fDiscord", "fHiddenUri", "fBaseUri", "fPrice", "fSupply", "fLimit", "fStart", "fRoyalty", "fTreasury"];
+
+  function saveDraft() {
+    try {
+      const data = {};
+      let hasAny = false;
+      for (const id of DRAFT_IDS) {
+        const v = String($(id).value || "");
+        data[id] = v;
+        if (v && id !== "fLimit" && id !== "fRoyalty") hasAny = true;
+      }
+      data.mode = radio("mode");
+      data.hiddenSrc = radio("hiddenSrc");
+      data.start = radio("start");
+      sessionStorage.setItem(DRAFT_KEY, JSON.stringify(data));
+      if ($("clearDraftBtn")) $("clearDraftBtn").hidden = !hasAny;
+    } catch (_) {}
+  }
+
+  function clearDraft() {
+    try { sessionStorage.removeItem(DRAFT_KEY); } catch (_) {}
+    if ($("clearDraftBtn")) $("clearDraftBtn").hidden = true;
+  }
+
+  function applyQueryOrDraft() {
+    const q = new URLSearchParams(location.search);
+    const qMap = { name: "fName", symbol: "fSymbol", desc: "fDesc", image: "fImage", banner: "fBanner", base: "fBaseUri", supply: "fSupply" };
+    let usedQuery = false;
+    for (const [param, id] of Object.entries(qMap)) {
+      const v = q.get(param);
+      if (v !== null && v !== "") {
+        $(id).value = id === "fSymbol" ? v.toUpperCase() : v;
+        usedQuery = true;
+      }
+    }
+    if (q.get("base")) {
+      const r = document.querySelector('input[name="mode"][value="revealed"]');
+      if (r) r.checked = true;
+    }
+    if (usedQuery) return;
+    try {
+      const raw = sessionStorage.getItem(DRAFT_KEY);
+      if (!raw) return;
+      const d = JSON.parse(raw);
+      if (!d || typeof d !== "object") return;
+      for (const id of DRAFT_IDS) {
+        if (typeof d[id] === "string" && $(id)) $(id).value = d[id];
+      }
+      for (const [name, valStr] of [["mode", d.mode], ["hiddenSrc", d.hiddenSrc], ["start", d.start]]) {
+        if (valStr) {
+          const r = document.querySelector(`input[name="${name}"][value="${valStr}"]`);
+          if (r) r.checked = true;
+        }
+      }
+      if ($("clearDraftBtn")) $("clearDraftBtn").hidden = false;
+    } catch (_) {}
+  }
+
   function refresh() {
     $("hiddenBox").hidden = radio("mode") === "revealed";
     $("baseBox").hidden = radio("mode") !== "revealed";
     $("fHiddenUri").hidden = radio("hiddenSrc") !== "custom";
+    if ($("testHiddenBtn")) $("testHiddenBtn").hidden = radio("hiddenSrc") !== "custom";
     $("fStart").hidden = radio("start") !== "later";
     const c = collect();
     showErrors(c.errors, false);
@@ -251,6 +311,7 @@
     $("createBtn").classList.remove("busy");
     if (!receipt) return;
 
+    clearDraft();
     const ev = (receipt.events || []).find((x) => LP.sameAddr(x.from_address, LP.factory) && x.keys && LP.sameAddr(x.keys[0], LP.SEL.CollectionCreated));
     const addr = ev && LP.isAddress(LP.toHex(ev.keys[1])) ? LP.addr64(ev.keys[1]) : "";
     if (!addr) { banner("ok", "Launched", "Your collection was created. Find it under My collections."); return; }
@@ -261,9 +322,75 @@
     $("successPanel").scrollIntoView({ behavior: "smooth", block: "center" });
   }
 
+  function bindInlineTools() {
+    const LPT = window.LPTools;
+    if (!LPT) return;
+    if ($("inlinePinataJwt")) $("inlinePinataJwt").value = LPT.getPinataJwt();
+    if ($("inlinePinataSave")) {
+      $("inlinePinataSave").addEventListener("click", () => {
+        const saved = LPT.setPinataJwt($("inlinePinataJwt").value);
+        LP.setStatus($("inlinePinataStatus"), saved ? "Pinata JWT saved for this session." : "JWT cleared.", saved ? "ok" : "");
+      });
+    }
+    const wireUpload = (btnId, fileId, targetInputId, fieldKey) => {
+      const btn = $(btnId);
+      const fileInput = $(fileId);
+      if (!btn || !fileInput) return;
+      btn.addEventListener("click", () => {
+        const jwt = LPT.getPinataJwt() || LPT.setPinataJwt($("inlinePinataJwt") ? $("inlinePinataJwt").value : "");
+        if (!jwt) {
+          if ($("inlinePinataBox")) $("inlinePinataBox").open = true;
+          LP.setStatus($("inlinePinataStatus"), "Paste and save your Pinata JWT to upload directly.", "err");
+          return;
+        }
+        fileInput.click();
+      });
+      fileInput.addEventListener("change", async (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const jwt = LPT.getPinataJwt();
+        if (!jwt) return;
+        btn.disabled = true;
+        btn.classList.add("busy");
+        try {
+          const uri = await LPT.pinFile(file, jwt, file.name);
+          $(targetInputId).value = uri;
+          touched.add(fieldKey);
+          refresh();
+          saveDraft();
+          LP.toast("Image uploaded to IPFS.", "ok");
+        } catch (err) {
+          LP.toast(err.message || "Upload failed.", "err");
+        } finally {
+          btn.disabled = false;
+          btn.classList.remove("busy");
+          fileInput.value = "";
+        }
+      });
+    };
+    wireUpload("uploadImageBtn", "uploadImageFile", "fImage", "Image");
+    wireUpload("uploadBannerBtn", "uploadBannerFile", "fBanner", "Banner");
+
+    const wireTest = (btnId, inputId, boxId, folder) => {
+      const btn = $(btnId);
+      if (!btn) return;
+      btn.addEventListener("click", async () => {
+        btn.disabled = true;
+        btn.classList.add("busy");
+        const res = await LPT.inspectUri($(inputId).value, { folder, tokenId: 1 });
+        btn.disabled = false;
+        btn.classList.remove("busy");
+        LPT.renderInspectBox($(boxId), res);
+      });
+    };
+    wireTest("testHiddenBtn", "fHiddenUri", "hiddenVerifyResult", false);
+    wireTest("testBaseBtn", "fBaseUri", "baseVerifyResult", true);
+  }
+
   function init() {
     LP.initChrome();
     if (!LP.factory) banner("warn", "Launching soon", "The launchpad factory is not configured on this site yet. You can fill in the form, but launching is disabled.");
+    applyQueryOrDraft();
     const form = $("createForm");
     form.addEventListener("input", (e) => {
       const id = (e.target.id || "").replace(/^f/, "");
@@ -272,13 +399,30 @@
         const up = e.target.value.toUpperCase();
         if (up !== e.target.value) e.target.value = up;
       }
+      saveDraft();
       refresh();
     });
     form.addEventListener("change", (e) => {
       if (e.target.id === "ack1" || e.target.id === "ack2") touched.add("Ack");
+      saveDraft();
       refresh();
     });
     form.addEventListener("submit", submit);
+    if ($("clearDraftBtn")) {
+      $("clearDraftBtn").addEventListener("click", () => {
+        for (const id of DRAFT_IDS) if ($(id)) $(id).value = id === "fLimit" ? "5" : id === "fRoyalty" ? "5" : "";
+        for (const [n, v] of [["mode", "hidden"], ["hiddenSrc", "auto"], ["start", "now"]]) {
+          const r = document.querySelector(`input[name="${n}"][value="${v}"]`);
+          if (r) r.checked = true;
+        }
+        $("ack1").checked = false;
+        $("ack2").checked = false;
+        touched.clear();
+        clearDraft();
+        refresh();
+        LP.toast("Draft cleared.");
+      });
+    }
     const copyBtn = $("copyNewAddr");
     if (copyBtn) {
       let copyTimer = 0;
@@ -297,6 +441,7 @@
         }
       });
     }
+    bindInlineTools();
     refresh();
     if (LP.factory) {
       LP.loadPlatform().then((p) => {

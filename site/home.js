@@ -18,6 +18,7 @@
     filter: "all",
     verifiedOnly: false,
     search: "",
+    sort: "newest",
     shown: PAGE,
     loading: false,
     error: false,
@@ -200,6 +201,9 @@
     if (home.error && !home.rows.length) { $("grid").replaceChildren(); message("Starknet could not be reached. Please try again in a moment."); return; }
 
     const list = home.rows.filter(matches);
+    if (home.sort === "price-asc") list.sort((a, b) => (a.info.price < b.info.price ? -1 : a.info.price > b.info.price ? 1 : 0));
+    else if (home.sort === "price-desc") list.sort((a, b) => (b.info.price < a.info.price ? -1 : b.info.price > a.info.price ? 1 : 0));
+    else if (home.sort === "minted-desc") list.sort((a, b) => (b.info.minted < a.info.minted ? -1 : b.info.minted > a.info.minted ? 1 : 0));
     const visible = list.slice(0, home.shown);
     const nodes = visible.map(cardFor);
     if (home.loading && visible.length < home.shown && hasMore()) nodes.push(...skeletons(Math.min(4, home.shown - visible.length)));
@@ -295,6 +299,7 @@
   // ------------------------------------------------------------------
   function init() {
     LP.initChrome();
+    if (!$("grid")) return;
     document.querySelectorAll(".tab[data-filter]").forEach((b) => b.addEventListener("click", () => {
       home.filter = b.dataset.filter;
       home.shown = PAGE;
@@ -307,6 +312,15 @@
       render();
       ensure(home.shown);
     });
+    const sortEl = $("sort");
+    if (sortEl) {
+      sortEl.addEventListener("change", (e) => {
+        home.sort = e.target.value;
+        home.shown = PAGE;
+        render();
+        ensure(home.shown);
+      });
+    }
     let timer = 0;
     $("search").addEventListener("input", (e) => {
       clearTimeout(timer);

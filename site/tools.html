@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; connect-src https:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>Creator Studio — STRK NFT Launch</title>
+  <meta name="description" content="Upload NFT artwork to IPFS via Pinata, generate extensionless Starknet metadata ZIP folders offline, verify reveal URIs live, and calculate STRK launch economics.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Creator Studio — STRK NFT Launch">
+  <meta property="og:description" content="Zero-backend IPFS uploader, metadata ZIP generator, reveal verifier, and STRK launch calculator for Starknet creators.">
+  <meta property="og:image" content="https://binharold.github.io/strknftlaunch/assets/og-cover.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://binharold.github.io/strknftlaunch/assets/og-cover.png">
+  <meta name="theme-color" content="#05060b">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html" aria-label="Home">
+        <img class="brand-mark" src="assets/favicon.svg" width="28" height="28" alt="">
+        <span class="brand-name" data-platform-name>STRK NFT Launch</span>
+        <span class="net-chip" id="networkBadge">STARKNET</span>
+      </a>
+      <nav class="topnav" aria-label="Primary">
+        <a href="index.html#explore">Explore</a>
+        <a href="create.html">Launch</a>
+        <a href="tools.html" aria-current="page">Tools</a>
+        <a href="manage.html">My collections</a>
+      </nav>
+      <button class="btn btn-ghost btn-sm" id="walletBtn" type="button">Connect wallet</button>
+    </div>
+  </header>
+
+  <main class="section" id="main">
+    <div class="section-head page-hero">
+      <div>
+        <span class="eyebrow">Creator Studio</span>
+        <h1>IPFS &amp; Metadata Tools</h1>
+        <p>Prepare your NFT assets without leaving your browser: upload straight to Pinata IPFS, build extensionless metadata ZIP folders offline, verify reveal URIs live, and model STRK payouts.</p>
+      </div>
+    </div>
+
+    <div class="tabs studio-tabs" role="tablist" aria-label="Creator Studio tools">
+      <button class="tab is-active" type="button" role="tab" id="tabUpload" data-tab="upload" aria-selected="true">IPFS Upload</button>
+      <button class="tab" type="button" role="tab" id="tabZip" data-tab="zip" aria-selected="false">Metadata ZIP</button>
+      <button class="tab" type="button" role="tab" id="tabVerify" data-tab="verify" aria-selected="false">Reveal Verifier</button>
+      <button class="tab" type="button" role="tab" id="tabCalc" data-tab="calc" aria-selected="false">STRK Calculator</button>
+    </div>
+
+    <!-- 1. Pinata Direct Upload -->
+    <section id="panelUpload" class="studio-panel" aria-labelledby="tabUpload">
+      <div class="panel pinata-bar">
+        <div class="pinata-head">
+          <div>
+            <h3>Pinata API Key (JWT)</h3>
+            <p class="small muted">Kept only in browser <code>sessionStorage</code> for this tab and sent directly to <code>api.pinata.cloud</code>. Never touches any launchpad server.</p>
+          </div>
+          <span class="chip" id="jwtBadge">Not set</span>
+        </div>
+        <div class="row-wrap pinata-controls">
+          <input id="pinataJwt" type="password" placeholder="Paste your Pinata JWT (starts with eyJ…)" autocomplete="off" spellcheck="false">
+          <button class="btn btn-ghost" id="saveJwtBtn" type="button">Save for session</button>
+          <button class="btn btn-ghost" id="clearJwtBtn" type="button">Clear</button>
+        </div>
+        <p class="status" id="jwtStatus" role="status"></p>
+      </div>
+
+      <div class="studio-grid">
+        <div class="panel">
+          <h3>Single artwork upload</h3>
+          <p class="panel-sub">Upload a square collection cover or banner image and get an instant <code>ipfs://</code> URI.</p>
+          <div class="field">
+            <label for="singleFile">Choose image file</label>
+            <label class="dropzone" for="singleFile">
+              <input id="singleFile" type="file" accept="image/*">
+              <span id="singleFileName" class="small muted">Click to select PNG, JPG, WebP, GIF, or SVG</span>
+            </label>
+          </div>
+          <div class="media preview-thumb" id="singlePreviewMedia" hidden><img id="singlePreviewImg" alt=""></div>
+          <div class="row-wrap">
+            <button class="btn btn-primary" id="singleUploadBtn" type="button">Upload to IPFS</button>
+          </div>
+          <p class="status" id="singleStatus" role="status"></p>
+          <div class="result-box" id="singleResult" hidden>
+            <span class="label">IPFS URI</span>
+            <div class="addr-cell">
+              <span class="mono small break" id="singleCid"></span>
+              <button class="btn-copy" id="singleCopyBtn" type="button">Copy</button>
+            </div>
+            <div class="row-wrap">
+              <a class="btn btn-ghost btn-sm" id="singleUseLink" href="create.html">Use in Launch Wizard →</a>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3>Full collection upload (Images + Metadata)</h3>
+          <p class="panel-sub">Select all NFT artwork files at once. We pin the images folder, generate extensionless <code>1..N</code> metadata files, and pin the metadata folder too.</p>
+          <div class="field-row">
+            <div class="field">
+              <label for="upName">Collection name</label>
+              <input id="upName" type="text" maxlength="64" placeholder="e.g. Superposed" spellcheck="false">
+            </div>
+            <div class="field">
+              <label for="multiFiles">Artwork files (1..N)</label>
+              <label class="dropzone compact" for="multiFiles">
+                <input id="multiFiles" type="file" accept="image/*" multiple>
+                <span id="multiCount" class="small muted">Select multiple images…</span>
+              </label>
+            </div>
+          </div>
+          <div class="field">
+            <label for="upDesc">Token description</label>
+            <textarea id="upDesc" maxlength="600" placeholder="Shared description written into every token JSON."></textarea>
+          </div>
+          <div class="row-wrap">
+            <button class="btn btn-primary" id="multiUploadBtn" type="button">Upload Collection &amp; Build Metadata</button>
+          </div>
+          <p class="status" id="multiStatus" role="status"></p>
+          <div class="result-box" id="multiResult" hidden>
+            <span class="label">Images folder</span>
+            <div class="addr-cell">
+              <span class="mono small break" id="multiImagesCid"></span>
+              <button class="btn-copy" id="copyMultiImages" type="button">Copy</button>
+            </div>
+            <span class="label">Metadata base URI (ready for Reveal or Launch)</span>
+            <div class="addr-cell">
+              <span class="mono small break" id="multiMetaCid"></span>
+              <button class="btn-copy" id="copyMultiMeta" type="button">Copy</button>
+            </div>
+            <div class="row-wrap">
+              <a class="btn btn-primary btn-sm" id="multiLaunchLink" href="create.html">Launch with this collection →</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Offline Metadata ZIP Generator -->
+    <section id="panelZip" class="studio-panel" aria-labelledby="tabZip" hidden>
+      <div class="create-layout">
+        <div class="panel form">
+          <div>
+            <h3>Offline Metadata ZIP Builder</h3>
+            <p class="panel-sub">No API key needed. Generates ERC-721 metadata files named <code>1</code>, <code>2</code>, … with <strong>no <code>.json</code> extension</strong>, matching Starknet <code>LaunchCollection</code>.</p>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="zName">Collection name prefix</label>
+              <input id="zName" type="text" maxlength="64" value="Superposed" spellcheck="false">
+              <span class="hint">Token 1 gets name “Superposed #1”.</span>
+            </div>
+            <div class="field">
+              <label for="zSupply">Supply (1 – 10,000)</label>
+              <input id="zSupply" type="text" inputmode="numeric" value="100">
+            </div>
+          </div>
+          <div class="field">
+            <label for="zDesc">Description</label>
+            <textarea id="zDesc" maxlength="600" placeholder="Quantum entities living on Starknet."></textarea>
+          </div>
+          <div class="field">
+            <span class="label">Artwork location</span>
+            <div class="choice">
+              <label><input type="radio" name="zMode" value="folder" checked><div><b>Numbered images folder</b><span>Each token uses <code>&lt;images base URI&gt;N.&lt;ext&gt;</code> (e.g. <code>ipfs://CID/1.png</code>).</span></div></label>
+              <label><input type="radio" name="zMode" value="single"><div><b>Single shared image (open edition / uniform artwork)</b><span>Every token points to the same image URI.</span></div></label>
+            </div>
+          </div>
+          <div class="field-row" id="zImgBaseBox">
+            <div class="field">
+              <label for="zImgBase">Images folder URI</label>
+              <input id="zImgBase" type="text" value="ipfs://bafybeihashplaceholder/" spellcheck="false">
+              <span class="hint">Must point to your uploaded artwork folder on IPFS or HTTPS.</span>
+            </div>
+            <div class="field">
+              <label for="zExt">Image file extension</label>
+              <select id="zExt">
+                <option value="png" selected>.png</option>
+                <option value="jpg">.jpg</option>
+                <option value="webp">.webp</option>
+                <option value="gif">.gif</option>
+                <option value="svg">.svg</option>
+                <option value="">(no extension)</option>
+              </select>
+            </div>
+          </div>
+          <div class="field" id="zSingleImgBox" hidden>
+            <label for="zSingleImg">Single image URI</label>
+            <input id="zSingleImg" type="text" placeholder="ipfs://…" spellcheck="false">
+          </div>
+          <div class="field">
+            <label for="zTraits">Default traits <span class="muted">(optional, one per line as <code>Trait: Value</code>)</span></label>
+            <textarea id="zTraits" placeholder="Network: Starknet&#10;Edition: Genesis"></textarea>
+          </div>
+        </div>
+
+        <aside class="sticky">
+          <div class="panel">
+            <h3>Token #1 JSON preview</h3>
+            <pre class="json-preview mono" id="zPreview"></pre>
+            <p class="small muted">ZIP layout: <code>metadata/1</code>, <code>metadata/2</code>, … (no <code>.json</code>). Upload the extracted folder to Pinata or Filebase, then use its <code>ipfs://&lt;CID&gt;/</code> link in Launch or Reveal.</p>
+            <button class="btn btn-primary btn-lg btn-block" id="zDownloadBtn" type="button">Download metadata.zip</button>
+            <p class="status" id="zStatus" role="status"></p>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- 3. Live Reveal & URI Verifier -->
+    <section id="panelVerify" class="studio-panel" aria-labelledby="tabVerify" hidden>
+      <div class="panel">
+        <h3>Live Reveal &amp; Metadata Verifier</h3>
+        <p class="panel-sub">Test your <code>ipfs://</code> or <code>https://</code> metadata before launching or calling <code>reveal()</code>. Detects common mistakes like <code>1.json</code> suffixes or missing trailing slashes.</p>
+        <div class="choice">
+          <label><input type="radio" name="vMode" value="folder" checked><div><b>Revealed metadata folder (Base URI)</b><span>Checks <code>&lt;base URI&gt;&lt;token #&gt;</code> and warns if only <code>&lt;token #&gt;.json</code> exists.</span></div></label>
+          <label><input type="radio" name="vMode" value="single"><div><b>Single placeholder JSON (Unrevealed URI)</b><span>Checks a single pre-reveal JSON file directly.</span></div></label>
+        </div>
+        <div class="field-row verify-inputs">
+          <div class="field">
+            <label for="vUri">Metadata URI</label>
+            <input id="vUri" type="text" placeholder="ipfs://<folder CID>/" spellcheck="false">
+          </div>
+          <div class="field" id="vTokenBox">
+            <label for="vTokenId">Token # to test</label>
+            <input id="vTokenId" type="text" inputmode="numeric" value="1">
+          </div>
+        </div>
+        <div class="row-wrap">
+          <button class="btn btn-primary" id="vBtn" type="button">Verify live</button>
+        </div>
+        <div id="vResult" class="verify-wrap" hidden></div>
+      </div>
+    </section>
+
+    <!-- 4. STRK Launch Economics Calculator -->
+    <section id="panelCalc" class="studio-panel" aria-labelledby="tabCalc" hidden>
+      <div class="studio-grid">
+        <div class="panel form">
+          <div>
+            <h3>STRK Launch Economics</h3>
+            <p class="panel-sub">Estimate exact buyer cost, creator net payout, platform fee (deducted from price, never added on top), and secondary ERC-2981 royalties.</p>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="cPrice">Mint price</label>
+              <div class="input-suffix"><input id="cPrice" type="text" inputmode="decimal" value="44"><span>STRK</span></div>
+            </div>
+            <div class="field">
+              <label for="cSupply">Collection supply</label>
+              <input id="cSupply" type="text" inputmode="numeric" value="512">
+            </div>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="cFee">Platform fee (max 10%)</label>
+              <div class="input-suffix"><input id="cFee" type="text" inputmode="decimal" value="5"><span>%</span></div>
+            </div>
+            <div class="field">
+              <label for="cRoyalty">Creator royalty (max 10%)</label>
+              <div class="input-suffix"><input id="cRoyalty" type="text" inputmode="decimal" value="5"><span>%</span></div>
+            </div>
+          </div>
+          <div class="field">
+            <label for="cSecVol">Estimated secondary market volume</label>
+            <div class="input-suffix"><input id="cSecVol" type="text" inputmode="decimal" value="10000"><span>STRK</span></div>
+          </div>
+        </div>
+
+        <div class="panel calc-summary">
+          <h3>Projected Breakdown</h3>
+          <div class="breakdown">
+            <div><span>Buyer pays per NFT</span><b id="cBuyerPays">—</b></div>
+            <div><span>Creator receives per NFT</span><b id="cCreatorPerNft">—</b></div>
+            <div><span>Platform fee per NFT</span><b id="cFeePerNft">—</b></div>
+            <div class="split-bar" aria-hidden="true"><span class="split-creator" id="cSplitCreator"></span><span class="split-fee" id="cSplitFee"></span></div>
+          </div>
+          <div class="breakdown">
+            <div><span>Full sell-out gross volume</span><b id="cGrossTotal">—</b></div>
+            <div><span>Total platform fees</span><b id="cFeeTotal">—</b></div>
+            <div class="total"><span>Creator net primary revenue</span><b id="cNetTotal">—</b></div>
+            <div><span>Est. secondary royalties</span><b id="cRoyaltyEst">—</b></div>
+          </div>
+          <div class="row-wrap">
+            <a class="btn btn-primary btn-block" href="create.html">Continue to Launch Wizard</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="footer-inner">
+      <span class="footer-brand"><img class="brand-mark" src="assets/favicon.svg" width="20" height="20" alt=""><span>© <span id="year"></span> <span data-platform-name>STRK NFT Launch</span> · Built on Starknet</span></span>
+      <span>Factory: <a id="factoryLink" class="mono" target="_blank" rel="noopener noreferrer">—</a></span>
+      <div class="footer-links">
+        <a href="index.html#rules">Rules</a>
+        <a href="index.html#faq">FAQ</a>
+        <a href="tools.html">Creator Studio</a>
+        <a id="xLink" hidden target="_blank" rel="noopener noreferrer">X</a>
+        <a id="discordLink" hidden target="_blank" rel="noopener noreferrer">Discord</a>
+        <a id="sourceLink" hidden target="_blank" rel="noopener noreferrer">Source code</a>
+        <a href="platform.html">Platform admin</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="config.js"></script>
+  <script src="lib.js"></script>
+  <script src="ipfs-tools.js"></script>
+  <script src="tools.js"></script>
+</body>
+</html>

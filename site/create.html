@@ -16,6 +16,7 @@
   <meta name="twitter:image" content="https://binharold.github.io/strknftlaunch/assets/og-cover.png">
   <meta name="theme-color" content="#05060b">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -30,6 +31,7 @@
       <nav class="topnav" aria-label="Primary">
         <a href="index.html#explore">Explore</a>
         <a href="create.html" aria-current="page">Launch</a>
+        <a href="tools.html">Tools</a>
         <a href="manage.html">My collections</a>
       </nav>
       <button class="btn btn-ghost btn-sm" id="walletBtn" type="button">Connect wallet</button>
@@ -42,6 +44,10 @@
         <span class="eyebrow">Launch</span>
         <h1>Launch a collection</h1>
         <p>Fill in the form, sign one transaction, and your collection contract is deployed and listed right away. You own it; nobody else can change it.</p>
+      </div>
+      <div class="row-wrap">
+        <a class="btn btn-ghost btn-sm" href="tools.html">Open Creator Studio</a>
+        <button class="btn btn-ghost btn-sm" id="clearDraftBtn" type="button" hidden>Clear draft</button>
       </div>
     </div>
     <div id="banners"></div>
@@ -86,15 +92,34 @@
           <legend><span class="num chip">2</span> Artwork &amp; links</legend>
           <div class="field">
             <label for="fImage">Collection image</label>
-            <input id="fImage" type="text" placeholder="ipfs://… or https://…" spellcheck="false">
-            <span class="hint">Square image shown on cards and your page. Upload it to IPFS (Pinata, Filebase…) and paste the ipfs:// link.</span>
+            <div class="input-action">
+              <input id="fImage" type="text" placeholder="ipfs://… or https://…" spellcheck="false">
+              <button class="btn btn-ghost btn-sm" id="uploadImageBtn" type="button">Upload</button>
+              <input id="uploadImageFile" type="file" accept="image/*" hidden>
+            </div>
+            <span class="hint">Square image shown on cards and your page. Paste an ipfs:// link or upload directly via Pinata.</span>
             <span class="error" id="eImage"></span>
           </div>
           <div class="field">
             <label for="fBanner">Banner image <span class="muted">(optional)</span></label>
-            <input id="fBanner" type="text" placeholder="ipfs://… or https://…" spellcheck="false">
+            <div class="input-action">
+              <input id="fBanner" type="text" placeholder="ipfs://… or https://…" spellcheck="false">
+              <button class="btn btn-ghost btn-sm" id="uploadBannerBtn" type="button">Upload</button>
+              <input id="uploadBannerFile" type="file" accept="image/*" hidden>
+            </div>
             <span class="error" id="eBanner"></span>
           </div>
+          <details class="inline-pinata" id="inlinePinataBox">
+            <summary>Direct IPFS upload with Pinata JWT <span class="muted">(optional)</span></summary>
+            <div class="inline-pinata-body">
+              <p class="small muted">To upload files straight from this form, paste a Pinata JWT (saved only in sessionStorage for this tab) or use the full <a href="tools.html#upload">Creator Studio uploader</a>.</p>
+              <div class="row-wrap">
+                <input id="inlinePinataJwt" type="password" placeholder="Pinata JWT (eyJ…)" autocomplete="off" spellcheck="false">
+                <button class="btn btn-ghost btn-sm" id="inlinePinataSave" type="button">Save JWT</button>
+              </div>
+              <p class="status" id="inlinePinataStatus" role="status"></p>
+            </div>
+          </details>
           <div class="field-row three">
             <div class="field">
               <label for="fWebsite">Website <span class="muted">(optional)</span></label>
@@ -126,13 +151,21 @@
               <label><input type="radio" name="hiddenSrc" value="auto" checked><div><b>Use the collection image as the placeholder</b><span>We store a small placeholder metadata on-chain for you.</span></div></label>
               <label><input type="radio" name="hiddenSrc" value="custom"><div><b>My own pre-reveal metadata</b><span>Link to a single JSON file (e.g. ipfs://…/hidden.json).</span></div></label>
             </div>
-            <input id="fHiddenUri" type="text" placeholder="ipfs://…/hidden.json" spellcheck="false" hidden>
+            <div class="input-action">
+              <input id="fHiddenUri" type="text" placeholder="ipfs://…/hidden.json" spellcheck="false" hidden>
+              <button class="btn btn-ghost btn-sm" id="testHiddenBtn" type="button" hidden>Test URI</button>
+            </div>
+            <div id="hiddenVerifyResult" class="verify-wrap" hidden></div>
             <span class="error" id="eHiddenUri"></span>
           </div>
           <div class="field" id="baseBox" hidden>
             <label for="fBaseUri">Metadata folder (base URI)</label>
-            <input id="fBaseUri" type="text" placeholder="ipfs://<folder CID>/" spellcheck="false">
-            <span class="hint">Must end with “/”. Token 7 will read &lt;base URI&gt;7. Files are named 1, 2, 3… (no .json).</span>
+            <div class="input-action">
+              <input id="fBaseUri" type="text" placeholder="ipfs://<folder CID>/" spellcheck="false">
+              <button class="btn btn-ghost btn-sm" id="testBaseBtn" type="button">Test URI</button>
+            </div>
+            <span class="hint">Must end with “/”. Token 7 will read &lt;base URI&gt;7. Files are named 1, 2, 3… (no .json). <a href="tools.html#zip">Generate extensionless metadata ZIP →</a></span>
+            <div id="baseVerifyResult" class="verify-wrap" hidden></div>
             <span class="error" id="eBaseUri"></span>
           </div>
         </fieldset>
@@ -233,6 +266,7 @@
       <div class="footer-links">
         <a href="index.html#rules">Rules</a>
         <a href="index.html#faq">FAQ</a>
+        <a href="tools.html">Creator Studio</a>
         <a id="xLink" hidden target="_blank" rel="noopener noreferrer">X</a>
         <a id="discordLink" hidden target="_blank" rel="noopener noreferrer">Discord</a>
         <a id="sourceLink" hidden target="_blank" rel="noopener noreferrer">Source code</a>
@@ -243,6 +277,7 @@
 
   <script src="config.js"></script>
   <script src="lib.js"></script>
+  <script src="ipfs-tools.js"></script>
   <script src="create.js"></script>
 </body>
 </html>

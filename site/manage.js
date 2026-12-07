@@ -132,7 +132,10 @@
 
     const owner = isOwner();
     const frozen = i.frozen;
-    document.querySelectorAll("#manageView .panel button, #manageView .panel input, #manageView .panel textarea").forEach((n) => { n.disabled = !owner; });
+    document.querySelectorAll("#manageView .panel button, #manageView .panel input, #manageView .panel textarea").forEach((n) => {
+      if (n.id === "testHiddenManageBtn" || n.id === "testRevealManageBtn") return;
+      n.disabled = !owner;
+    });
     if (owner) {
       for (const id of ["hiddenInput", "hiddenBtn", "revealInput", "revealBtn"]) $(id).disabled = frozen;
       for (const id of ["freezeInput", "freezeBtn"]) $(id).disabled = frozen || !i.revealed;
@@ -173,6 +176,30 @@
   }
 
   function bindActions() {
+    if ($("copyMintLink")) {
+      $("copyMintLink").addEventListener("click", async () => {
+        const mintUrl = new URL("collection.html?c=" + address, location.href).href;
+        if (await LP.copyText(mintUrl)) LP.toast("Mint link copied.", "ok");
+      });
+    }
+    const LPT = window.LPTools;
+    if (LPT) {
+      const wireVerify = (btnId, inputId, folder) => {
+        const b = $(btnId);
+        if (!b) return;
+        b.addEventListener("click", async () => {
+          b.disabled = true;
+          b.classList.add("busy");
+          const res = await LPT.inspectUri(val(inputId), { folder, tokenId: 1 });
+          b.disabled = false;
+          b.classList.remove("busy");
+          LPT.renderInspectBox($("metaVerifyResult"), res);
+        });
+      };
+      wireVerify("testHiddenManageBtn", "hiddenInput", false);
+      wireVerify("testRevealManageBtn", "revealInput", true);
+    }
+
     $("pauseBtn").addEventListener("click", () => act("saleStatus", "Pause the sale?", [["Collection", st.name], ["Effect", "Nobody can mint until you resume"]], callOf("set_sale_active", ["0x0"])));
     $("resumeBtn").addEventListener("click", () => act("saleStatus", "Resume the sale?", [["Collection", st.name], ["Effect", "Minting is possible again (from the mint start time)"]], callOf("set_sale_active", ["0x1"])));
     $("startBtn").addEventListener("click", () => {

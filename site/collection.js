@@ -50,6 +50,11 @@
     chips.push(el("span", { className: "small muted" }, "by ",
       el("a", { className: "mono", href: LP.explorerContract(st.entry.creator), target: "_blank", rel: "noopener noreferrer", text: LP.short(st.entry.creator) })));
     $("cChips").replaceChildren(...chips);
+    if ($("cActions")) {
+      $("cActions").replaceChildren(
+        LP.copyButton(location.href, "Share link"),
+        el("a", { className: "btn-copy", href: LP.explorerContract(address), target: "_blank", rel: "noopener noreferrer", text: "Voyager ↗" }));
+    }
     LP.monogram($("avatarMedia"), st.name, address);
     LP.monogram($("previewMedia"), st.name, address);
   }
@@ -181,6 +186,7 @@
     $("qty").textContent = String(st.qty);
     $("qtyMinus").disabled = st.qty <= 1 || !!st.busy;
     $("qtyPlus").disabled = st.qty >= mq || !!st.busy;
+    if ($("qtyMax")) $("qtyMax").disabled = st.qty >= mq || mq <= 1 || !!st.busy;
 
     if (i) {
       const total = i.price * BigInt(st.qty);
@@ -201,7 +207,11 @@
     if (w.account && i && walletReady) {
       const lim = i.maxPerWallet > 0 ? ` of ${i.maxPerWallet}` : "";
       const bal = st.balance !== null ? ` · Balance: ${LP.fmtToken(st.balance)}` : "";
-      $("walletLine").textContent = `You minted ${st.mintedByMe}${lim}${bal}`;
+      const wl = $("walletLine");
+      wl.replaceChildren(document.createTextNode(`You minted ${st.mintedByMe}${lim}${bal}`));
+      if (LP.network === "sepolia" && st.balance !== null && st.balance < i.price * BigInt(st.qty)) {
+        wl.append(" · ", el("a", { href: "https://starknet-faucet.vercel.app/", target: "_blank", rel: "noopener noreferrer", text: "Get Sepolia STRK ↗" }));
+      }
     } else {
       $("walletLine").textContent = "";
     }
@@ -346,6 +356,7 @@
     mineFor: "",
     scanning: false,
     gen: 0,
+    currentId: 0,
   };
 
   function getCard(id) {
@@ -504,7 +515,21 @@
     if (gal.filter === "mine" && gal.mine === null && LP.wallet.account) scanMine();
   }
 
+  function stepToken(delta) {
+    const ids = galleryIds();
+    const pos = ids.indexOf(gal.currentId);
+    if (pos === -1) return;
+    const target = ids[pos + delta];
+    if (target !== undefined) openToken(target);
+  }
+
   async function openToken(id) {
+    gal.currentId = id;
+    const ids = galleryIds();
+    const pos = ids.indexOf(id);
+    if ($("tdPrev")) $("tdPrev").disabled = pos <= 0;
+    if ($("tdNext")) $("tdNext").disabled = pos === -1 || pos >= ids.length - 1;
+
     const d = $("tokenDialog");
     $("tdId").textContent = "#" + id;
     $("tdName").textContent = "…";
@@ -524,7 +549,14 @@
     if (market) $("tdMarket").href = market;
     if (!d.open) d.showModal();
 
-    const uri = gal.uris.get(id);
+    let uri = gal.uris.get(id);
+    if (!uri) {
+      try {
+        const res = await LP.call(address, LP.SEL.token_uri, [LP.toHex(id), "0x0"]);
+        uri = LP.decodeByteArray(res) || "";
+        if (uri) gal.uris.set(id, uri);
+      } catch (_) {}
+    }
     const m = uri ? LP.parseTokenMeta(await LP.fetchJson(uri)) : null;
     if ($("tdId").textContent !== "#" + id) return;
     if (!m) { $("tdName").textContent = "Metadata could not be loaded. Try again shortly."; img.closest(".media").classList.add("broken"); return; }
@@ -553,6 +585,13 @@
     $("galMore").addEventListener("click", () => { gal.shown += GALLERY_PAGE; renderGallery(); });
     const d = $("tokenDialog");
     $("tdClose").addEventListener("click", () => d.close());
+    if ($("tdPrev")) $("tdPrev").addEventListener("click", () => stepToken(-1));
+    if ($("tdNext")) $("tdNext").addEventListener("click", () => stepToken(1));
+    document.addEventListener("keydown", (e) => {
+      if (!d.open) return;
+      if (e.key === "ArrowLeft") { e.preventDefault(); stepToken(-1); }
+      else if (e.key === "ArrowRight") { e.preventDefault(); stepToken(1); }
+    });
     d.addEventListener("click", (e) => { if (e.target === d) d.close(); });
     renderGallery();
   }
@@ -590,6 +629,7 @@
     $("mintBtn").addEventListener("click", onMintClick);
     $("qtyMinus").addEventListener("click", () => { st.qty = Math.max(1, st.qty - 1); render(); });
     $("qtyPlus").addEventListener("click", () => { st.qty = Math.min(maxQty(), st.qty + 1); render(); });
+    if ($("qtyMax")) $("qtyMax").addEventListener("click", () => { st.qty = Math.max(1, maxQty()); render(); });
     LP.onWallet(() => { render(); loadInfo(); });
     initGallery();
     await loadInfo();
