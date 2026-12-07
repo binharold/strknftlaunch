@@ -375,6 +375,8 @@ fn test_new_collection_state() {
     assert_eq!(c.nft.factory(), c.env.factory.contract_address);
     assert_eq!(c.nft.platform_fee_bps(), 500);
     assert_eq!(c.nft.contract_uri(), CONTRACT_URI());
+    assert_eq!(c.nft.unrevealed_uri(), HIDDEN_URI());
+    assert_eq!(c.nft.base_uri(), "");
     assert_eq!(metadata(c).name(), "Superposed");
     assert_eq!(metadata(c).symbol(), "QBIT");
     let ownable = IOwnableTwoStepDispatcher { contract_address: c.nft.contract_address };
@@ -1155,6 +1157,7 @@ fn test_token_uri_hidden_then_revealed() {
     as_creator(c);
     c.nft.reveal(BASE_URI());
     assert!(c.nft.is_revealed());
+    assert_eq!(c.nft.base_uri(), BASE_URI());
     assert_eq!(metadata(c).token_uri(7), "ipfs://metadataCID/7");
     assert_eq!(metadata(c).token_uri(1), "ipfs://metadataCID/1");
 }
@@ -1172,6 +1175,7 @@ fn test_unrevealed_uri_can_be_updated() {
     buy(c, ALICE(), 1);
     as_creator(c);
     c.nft.set_unrevealed_uri("ipfs://newHidden/hidden.json");
+    assert_eq!(c.nft.unrevealed_uri(), "ipfs://newHidden/hidden.json");
     assert_eq!(metadata(c).token_uri(1), "ipfs://newHidden/hidden.json");
 }
 

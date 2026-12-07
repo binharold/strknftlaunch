@@ -124,6 +124,10 @@ pub trait ILaunchCollection<TState> {
     fn factory(self: @TState) -> ContractAddress;
     fn platform_fee_bps(self: @TState) -> u16;
     fn contract_uri(self: @TState) -> ByteArray;
+    /// The shared pre-reveal metadata URI.
+    fn unrevealed_uri(self: @TState) -> ByteArray;
+    /// The revealed base URI ("" before reveal).
+    fn base_uri(self: @TState) -> ByteArray;
 
     // ---- Creator (owner) only ----
     fn set_sale_active(ref self: TState, active: bool);
@@ -541,6 +545,14 @@ pub mod LaunchCollection {
 
         fn contract_uri(self: @ContractState) -> ByteArray {
             self.contract_uri.read()
+        }
+
+        fn unrevealed_uri(self: @ContractState) -> ByteArray {
+            self.unrevealed_uri.read()
+        }
+
+        fn base_uri(self: @ContractState) -> ByteArray {
+            self.erc721._base_uri()
         }
 
         // ---------------- Creator (owner) only ----------------

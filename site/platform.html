@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; connect-src https:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="robots" content="noindex">
+  <title>Platform admin — {platform}</title>
+  <meta name="theme-color" content="#07090e">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html" aria-label="Home">
+        <img class="brand-mark" src="assets/favicon.svg" width="28" height="28" alt="">
+        <span class="brand-name" data-platform-name>STRK NFT Launch</span>
+        <span class="net-chip" id="networkBadge">STARKNET</span>
+      </a>
+      <nav class="topnav" aria-label="Primary">
+        <a href="index.html#explore">Explore</a>
+        <a href="create.html">Launch</a>
+        <a href="manage.html">My collections</a>
+      </nav>
+      <button class="btn btn-ghost btn-sm" id="walletBtn" type="button">Connect wallet</button>
+    </div>
+  </header>
+
+  <main class="section">
+    <div class="section-head">
+      <div>
+        <span class="eyebrow">Platform admin</span>
+        <h2>Platform settings</h2>
+        <p>Only the factory owner can change these. The platform has no power over the collections themselves: it cannot mint, move funds, change prices or edit metadata.</p>
+      </div>
+    </div>
+    <div id="banners"></div>
+
+    <div class="panel"><dl class="kv" id="overview"></dl></div>
+
+    <div class="manage-grid">
+      <div class="panel">
+        <h3>Platform fee</h3>
+        <p class="panel-sub">Applies only to collections launched after the change. Existing collections keep the fee they launched with. Maximum 10%.</p>
+        <div class="action">
+          <label class="label" for="feeInput">Fee for new collections</label>
+          <div class="row-wrap"><div class="input-suffix"><input id="feeInput" type="text" inputmode="decimal"><span>%</span></div><button class="btn btn-ghost" id="feeBtn" type="button">Update</button></div>
+        </div>
+        <p class="status" id="feeStatus" role="status"></p>
+      </div>
+
+      <div class="panel">
+        <h3>Platform treasury</h3>
+        <p class="panel-sub">Receives the platform fee of every mint, on every collection, from the next mint on.</p>
+        <div class="action">
+          <label class="label" for="treasuryInput">Treasury address</label>
+          <div class="row-wrap"><input id="treasuryInput" type="text" spellcheck="false"><button class="btn btn-ghost" id="treasuryBtn" type="button">Update</button></div>
+        </div>
+        <p class="status" id="treasuryStatus" role="status"></p>
+      </div>
+
+      <div class="panel">
+        <h3>New launches</h3>
+        <p class="panel-sub">Emergency switch against spam. Existing collections keep working normally either way.</p>
+        <div class="action">
+          <span class="label">Status: <span class="mono" id="pausedState">—</span></span>
+          <div class="row-wrap"><button class="btn btn-danger" id="pauseBtn" type="button">Pause new launches</button><button class="btn btn-ghost" id="resumeBtn" type="button">Allow new launches</button></div>
+        </div>
+        <p class="status" id="pauseStatus" role="status"></p>
+      </div>
+
+      <div class="panel">
+        <h3>Verify or remove one collection</h3>
+        <p class="panel-sub">Paste a collection address. Removing hides it from this site; the contract itself keeps existing on-chain.</p>
+        <div class="action">
+          <div class="row-wrap"><input id="lookupInput" type="text" placeholder="0x…" spellcheck="false"><button class="btn btn-ghost" id="lookupBtn" type="button">Find</button></div>
+          <div id="lookupResult"></div>
+        </div>
+        <p class="status" id="lookupStatus" role="status"></p>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3>All collections</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>#</th><th>Collection</th><th>Creator</th><th>Minted</th><th>Status</th><th>Badge</th><th>Actions</th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <p class="msg" id="tableMsg" hidden></p>
+      <div class="more"><button class="btn btn-ghost" id="moreBtn" type="button" hidden>Load more</button></div>
+      <p class="status" id="rowStatus" role="status"></p>
+    </div>
+  </main>
+
+  <footer>
+    <div class="footer-inner">
+      <span>© <span id="year"></span> <span data-platform-name>STRK NFT Launch</span> · Built on Starknet</span>
+      <span>Factory: <a id="factoryLink" class="mono" target="_blank" rel="noopener noreferrer">—</a></span>
+      <div class="footer-links">
+        <a href="index.html#rules">Rules</a>
+        <a href="index.html#faq">FAQ</a>
+        <a id="sourceLink" hidden target="_blank" rel="noopener noreferrer">Source code</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="config.js"></script>
+  <script src="lib.js"></script>
+  <script src="platform.js"></script>
+</body>
+</html>

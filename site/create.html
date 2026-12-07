@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; connect-src https:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>Launch a collection — {platform}</title>
+  <meta name="description" content="Launch your ERC-721 collection on Starknet in a few minutes. Paid STRK mints only.">
+  <meta name="theme-color" content="#07090e">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html" aria-label="Home">
+        <img class="brand-mark" src="assets/favicon.svg" width="28" height="28" alt="">
+        <span class="brand-name" data-platform-name>STRK NFT Launch</span>
+        <span class="net-chip" id="networkBadge">STARKNET</span>
+      </a>
+      <nav class="topnav" aria-label="Primary">
+        <a href="index.html#explore">Explore</a>
+        <a href="create.html" aria-current="page">Launch</a>
+        <a href="manage.html">My collections</a>
+      </nav>
+      <button class="btn btn-ghost btn-sm" id="walletBtn" type="button">Connect wallet</button>
+    </div>
+  </header>
+
+  <main class="section">
+    <div class="section-head">
+      <div>
+        <span class="eyebrow">Launch</span>
+        <h2>Launch a collection</h2>
+        <p>Fill in the form, sign one transaction, and your collection contract is deployed and listed right away. You own it; nobody else can change it.</p>
+      </div>
+    </div>
+    <div id="banners"></div>
+
+    <div class="banner banner-ok" id="successPanel" hidden>
+      <span class="icon">✓</span>
+      <div>
+        <b>Your collection is live!</b>
+        <p>Contract: <span class="mono break" id="newAddress"></span></p>
+        <div class="row-wrap">
+          <a class="btn btn-primary btn-sm" id="viewLink">Open the mint page</a>
+          <a class="btn btn-ghost btn-sm" id="manageLink">Manage collection</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="create-layout">
+      <form class="form" id="createForm" novalidate autocomplete="off">
+        <fieldset>
+          <legend><span class="num chip">1</span> Collection</legend>
+          <div class="field-row">
+            <div class="field">
+              <label for="fName">Name</label>
+              <input id="fName" type="text" maxlength="64" placeholder="e.g. Superposed" spellcheck="false">
+              <span class="error" id="eName"></span>
+            </div>
+            <div class="field">
+              <label for="fSymbol">Symbol</label>
+              <input id="fSymbol" type="text" maxlength="16" placeholder="e.g. QBIT" spellcheck="false">
+              <span class="error" id="eSymbol"></span>
+            </div>
+          </div>
+          <div class="field">
+            <label for="fDesc">Description</label>
+            <textarea id="fDesc" maxlength="900" placeholder="What is this collection about? Shown on your mint page."></textarea>
+            <span class="counter" id="cDesc"></span>
+            <span class="error" id="eDesc"></span>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend><span class="num chip">2</span> Artwork &amp; links</legend>
+          <div class="field">
+            <label for="fImage">Collection image</label>
+            <input id="fImage" type="text" placeholder="ipfs://… or https://…" spellcheck="false">
+            <span class="hint">Square image shown on cards and your page. Upload it to IPFS (Pinata, Filebase…) and paste the ipfs:// link.</span>
+            <span class="error" id="eImage"></span>
+          </div>
+          <div class="field">
+            <label for="fBanner">Banner image <span class="muted">(optional)</span></label>
+            <input id="fBanner" type="text" placeholder="ipfs://… or https://…" spellcheck="false">
+            <span class="error" id="eBanner"></span>
+          </div>
+          <div class="field-row three">
+            <div class="field">
+              <label for="fWebsite">Website <span class="muted">(optional)</span></label>
+              <input id="fWebsite" type="text" placeholder="https://…" spellcheck="false">
+              <span class="error" id="eWebsite"></span>
+            </div>
+            <div class="field">
+              <label for="fX">X / Twitter <span class="muted">(optional)</span></label>
+              <input id="fX" type="text" placeholder="@handle" spellcheck="false">
+              <span class="error" id="eX"></span>
+            </div>
+            <div class="field">
+              <label for="fDiscord">Discord <span class="muted">(optional)</span></label>
+              <input id="fDiscord" type="text" placeholder="https://discord.gg/…" spellcheck="false">
+              <span class="error" id="eDiscord"></span>
+            </div>
+          </div>
+          <span class="hint">These details are stored on-chain inside your collection (no server). You can edit them later.</span>
+        </fieldset>
+
+        <fieldset>
+          <legend><span class="num chip">3</span> Token metadata</legend>
+          <div class="choice">
+            <label><input type="radio" name="mode" value="hidden" checked><div><b>Hidden until reveal (recommended)</b><span>Every NFT shows the same placeholder until you reveal. Nobody can snipe rare pieces in advance.</span></div></label>
+            <label><input type="radio" name="mode" value="revealed"><div><b>Revealed from the start</b><span>Your final metadata folder is ready now. Each NFT shows its own image immediately.</span></div></label>
+          </div>
+          <div class="field" id="hiddenBox">
+            <div class="choice">
+              <label><input type="radio" name="hiddenSrc" value="auto" checked><div><b>Use the collection image as the placeholder</b><span>We store a small placeholder metadata on-chain for you.</span></div></label>
+              <label><input type="radio" name="hiddenSrc" value="custom"><div><b>My own pre-reveal metadata</b><span>Link to a single JSON file (e.g. ipfs://…/hidden.json).</span></div></label>
+            </div>
+            <input id="fHiddenUri" type="text" placeholder="ipfs://…/hidden.json" spellcheck="false" hidden>
+            <span class="error" id="eHiddenUri"></span>
+          </div>
+          <div class="field" id="baseBox" hidden>
+            <label for="fBaseUri">Metadata folder (base URI)</label>
+            <input id="fBaseUri" type="text" placeholder="ipfs://<folder CID>/" spellcheck="false">
+            <span class="hint">Must end with “/”. Token 7 will read &lt;base URI&gt;7. Files are named 1, 2, 3… (no .json).</span>
+            <span class="error" id="eBaseUri"></span>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend><span class="num chip">4</span> Sale</legend>
+          <div class="field-row three">
+            <div class="field">
+              <label for="fPrice">Price per NFT</label>
+              <div class="input-suffix"><input id="fPrice" type="text" inputmode="decimal" placeholder="44"><span>STRK</span></div>
+              <span class="hint">Must be above 0. Free mints are not possible.</span>
+              <span class="error" id="ePrice"></span>
+            </div>
+            <div class="field">
+              <label for="fSupply">Supply</label>
+              <input id="fSupply" type="text" inputmode="numeric" placeholder="512">
+              <span class="hint">1 – 100,000. Can only be lowered later.</span>
+              <span class="error" id="eSupply"></span>
+            </div>
+            <div class="field">
+              <label for="fLimit">Max per wallet</label>
+              <input id="fLimit" type="text" inputmode="numeric" placeholder="5" value="5">
+              <span class="hint">0 = unlimited (max 20 per transaction).</span>
+              <span class="error" id="eLimit"></span>
+            </div>
+          </div>
+          <div class="field">
+            <span class="label">Mint start</span>
+            <div class="choice">
+              <label><input type="radio" name="start" value="now" checked><div><b>Right after launch</b><span>Minting opens as soon as your collection is deployed.</span></div></label>
+              <label><input type="radio" name="start" value="later"><div><b>At a set date and time</b><span>Your page shows a countdown until then (your local time).</span></div></label>
+            </div>
+            <input id="fStart" type="datetime-local" hidden>
+            <span class="error" id="eStart"></span>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="fRoyalty">Royalty on secondary sales</label>
+              <div class="input-suffix"><input id="fRoyalty" type="text" inputmode="decimal" value="5"><span>%</span></div>
+              <span class="hint">0 – 10%. Paid by marketplaces that support ERC-2981.</span>
+              <span class="error" id="eRoyalty"></span>
+            </div>
+            <div class="field">
+              <label for="fTreasury">Payout wallet <span class="muted">(optional)</span></label>
+              <input id="fTreasury" type="text" placeholder="Your connected wallet" spellcheck="false">
+              <span class="hint">Receives your share of every mint and the royalty. Empty = your wallet.</span>
+              <span class="error" id="eTreasury"></span>
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend><span class="num chip">5</span> Confirm</legend>
+          <label class="check"><input type="checkbox" id="ack1"> I own the rights to this artwork, or have permission to sell it.</label>
+          <label class="check"><input type="checkbox" id="ack2"> I understand the rules: paid STRK mints only, no free mint or airdrop (I pay to mint too), the platform fee is fixed at launch, and supply can only go down.</label>
+          <span class="error" id="eAck"></span>
+          <button class="btn btn-primary btn-lg btn-block" id="createBtn" type="submit">Launch collection</button>
+          <p class="status" id="createStatus" role="status" aria-live="polite"></p>
+        </fieldset>
+      </form>
+
+      <aside class="sticky">
+        <div class="c-card" aria-label="Preview">
+          <div class="media" id="pvMedia"><img id="pvImg" alt=""></div>
+          <div class="c-body">
+            <div class="c-title"><h3 id="pvName">Your collection</h3></div>
+            <div class="c-chips"><span class="chip chip-warn">Unverified</span><span class="chip" id="pvStatus">Live at launch</span></div>
+            <div class="c-meta"><span>Price <b id="pvPrice">—</b></span><span class="mono" id="pvSupply">0 / —</span></div>
+            <div class="progress"><span></span></div>
+          </div>
+        </div>
+        <div class="panel">
+          <h3>Per mint</h3>
+          <div class="breakdown">
+            <div><span>Buyer pays</span><b id="pvPay">—</b></div>
+            <div><span>Platform fee (<span id="pvFeePct">5%</span>)</span><b id="pvFee">—</b></div>
+            <div class="total"><span>You receive</span><b id="pvYou">—</b></div>
+          </div>
+          <p class="small muted" id="feeHint">The fee is fixed into your collection when it launches. Launching costs only the Starknet network fee.</p>
+        </div>
+        <div class="panel">
+          <h3>Good to know</h3>
+          <ul class="steps small">
+            <li><span class="num">✓</span><div>New collections start <b>Unverified</b>. The platform team can add a verified badge once they confirm you are the real creator.</div></li>
+            <li><span class="num">✓</span><div>After launch you can pause the sale, change the price or wallet limit, set the payout wallet, reveal and freeze metadata.</div></li>
+            <li><span class="num">✓</span><div>You can never mint for free, raise the supply or change the payment token.</div></li>
+          </ul>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <footer>
+    <div class="footer-inner">
+      <span>© <span id="year"></span> <span data-platform-name>STRK NFT Launch</span> · Built on Starknet</span>
+      <span>Factory: <a id="factoryLink" class="mono" target="_blank" rel="noopener noreferrer">—</a></span>
+      <div class="footer-links">
+        <a href="index.html#rules">Rules</a>
+        <a href="index.html#faq">FAQ</a>
+        <a id="xLink" hidden target="_blank" rel="noopener noreferrer">X</a>
+        <a id="discordLink" hidden target="_blank" rel="noopener noreferrer">Discord</a>
+        <a id="sourceLink" hidden target="_blank" rel="noopener noreferrer">Source code</a>
+        <a href="platform.html">Platform admin</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="config.js"></script>
+  <script src="lib.js"></script>
+  <script src="create.js"></script>
+</body>
+</html>

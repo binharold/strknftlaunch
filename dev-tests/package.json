@@ -1,0 +1,13 @@
+{
+  "name": "strknftlaunch-dev-tests",
+  "private": true,
+  "type": "module",
+  "description": "End-to-end tests for the launchpad site (fake Starknet node, wallet and IPFS).",
+  "scripts": {
+    "test": "node site-test.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.50.0",
+    "starknet": "^10.8.0"
+  }
+}

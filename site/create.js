@@ -1,0 +1,291 @@
+/* Launch wizard: validates everything the contract will check, builds the collection
+ * profile as an on-chain data: URI, then calls factory.create_collection. */
+(() => {
+  "use strict";
+  const LP = window.LP;
+  const { $, el } = LP;
+
+  const UI_MAX_PRICE = LP.parseUnits("10000000"); // typo guard: 10M STRK per NFT
+  const DESC_MAX = 900;
+  let platform = null;
+  let busy = false;
+
+  const val = (id) => String($(id).value || "").trim();
+  const radio = (name) => (document.querySelector(`input[name="${name}"]:checked`) || {}).value;
+
+  /** ipfs:// / ar:// / https:// URL check for user-entered links. */
+  function uriError(u, { required, image, folder } = {}) {
+    if (!u) return required ? "Required." : "";
+    if (/\s/.test(u)) return "Remove spaces.";
+    const okScheme = /^ipfs:\/\//.test(u) || /^ar:\/\//.test(u) || LP.safeUrl(u);
+    if (!okScheme) return "Use an ipfs://, ar:// or https:// link.";
+    if (image && !LP.httpCandidates(u, true).length) return "This link is not a valid image location.";
+    if (folder && !u.endsWith("/")) return "Must end with “/”.";
+    if (LP.utf8Len(u) > LP.LIMITS.maxUri) return `Too long (max ${LP.LIMITS.maxUri} bytes).`;
+    return "";
+  }
+
+  function intField(v, min, max) {
+    if (!/^\d{1,9}$/.test(v)) return null;
+    const n = Number(v);
+    return n >= min && n <= max ? n : null;
+  }
+
+  /** Reads and validates the form. Returns { errors, params, summary }. */
+  function collect() {
+    const errors = {};
+    const name = val("fName");
+    const symbol = val("fSymbol");
+    const description = val("fDesc");
+    if (!name) errors.Name = "Required.";
+    else if (LP.utf8Len(name) > LP.LIMITS.maxName) errors.Name = `Max ${LP.LIMITS.maxName} bytes.`;
+    if (!symbol) errors.Symbol = "Required.";
+    else if (LP.utf8Len(symbol) > LP.LIMITS.maxSymbol) errors.Symbol = `Max ${LP.LIMITS.maxSymbol} bytes.`;
+    else if (!/^[A-Za-z0-9_\-]+$/.test(symbol)) errors.Symbol = "Letters, numbers, - and _ only.";
+    if (description.length > DESC_MAX) errors.Desc = `Max ${DESC_MAX} characters.`;
+
+    const image = val("fImage");
+    const bannerUrl = val("fBanner");
+    const website = val("fWebsite");
+    const x = val("fX");
+    const discord = val("fDiscord");
+    const e1 = uriError(image, { required: true, image: true }); if (e1) errors.Image = e1;
+    const e2 = uriError(bannerUrl, { image: true }); if (e2) errors.Banner = e2;
+    if (website && !LP.safeUrl(website)) errors.Website = "Use a full https:// link.";
+    if (x && !/^@?[A-Za-z0-9_]{1,30}$/.test(x) && !LP.safeUrl(x)) errors.X = "Use @handle or an https:// link.";
+    if (discord && !LP.safeUrl(discord)) errors.Discord = "Use a full https:// link.";
+
+    // Collection profile, stored on-chain as compact JSON.
+    const profile = { name };
+    if (description) profile.description = description;
+    if (image) profile.image = image;
+    if (bannerUrl) profile.banner_image = bannerUrl;
+    if (website) profile.external_link = website;
+    if (x) profile.x = x;
+    if (discord) profile.discord = discord;
+    const contractUri = LP.jsonDataUri(profile);
+    if (!errors.Desc && LP.utf8Len(contractUri) > LP.LIMITS.maxContractUri) {
+      errors.Desc = "Description and links are too long to store on-chain. Please shorten the description.";
+    }
+
+    const mode = radio("mode");
+    let hiddenUri = "";
+    let baseUri = "";
+    if (mode === "revealed") {
+      baseUri = val("fBaseUri");
+      const e = uriError(baseUri, { required: true, folder: true }); if (e) errors.BaseUri = e;
+    }
+    if (mode === "revealed" || radio("hiddenSrc") !== "custom") {
+      hiddenUri = LP.jsonDataUri({ name: `${name} (unrevealed)`, description: "Artwork will be revealed soon.", image });
+      if (LP.utf8Len(hiddenUri) > LP.LIMITS.maxUri) errors.Image = "Image link is too long.";
+    } else {
+      hiddenUri = val("fHiddenUri");
+      const e = uriError(hiddenUri, { required: true }); if (e) errors.HiddenUri = e;
+    }
+
+    let price = 0n;
+    try {
+      price = LP.parseUnits(val("fPrice"));
+      if (price <= 0n) errors.Price = "Must be above 0.";
+      else if (price > UI_MAX_PRICE) errors.Price = "That looks too high. Check the amount.";
+    } catch (e) {
+      errors.Price = val("fPrice") ? e.message : "Required.";
+    }
+    const supply = intField(val("fSupply"), 1, LP.LIMITS.maxSupply);
+    if (supply === null) errors.Supply = "Whole number from 1 to 100,000.";
+    const limit = intField(val("fLimit") || "0", 0, LP.MAX_U32);
+    if (limit === null) errors.Limit = "Whole number, 0 = unlimited.";
+
+    let start = 0;
+    if (radio("start") === "later") {
+      const t = Date.parse(val("fStart"));
+      if (!val("fStart") || !Number.isFinite(t)) errors.Start = "Pick a date and time.";
+      else if (t < Date.now() - 60000) errors.Start = "This time is in the past.";
+      else start = Math.floor(t / 1000);
+    }
+
+    let royaltyBps = null;
+    const r = val("fRoyalty") || "0";
+    if (/^\d{1,2}(\.\d{1,2})?$/.test(r)) {
+      royaltyBps = Math.round(Number(r) * 100);
+      if (royaltyBps > LP.LIMITS.maxRoyaltyBps) royaltyBps = null;
+    }
+    if (royaltyBps === null) errors.Royalty = "From 0 to 10 (e.g. 5 or 2.5).";
+
+    const treasuryIn = val("fTreasury");
+    let treasury = "0x0";
+    if (treasuryIn) {
+      if (!LP.isAddress(treasuryIn)) errors.Treasury = "Not a valid Starknet address.";
+      else if (LP.sameAddr(treasuryIn, LP.paymentToken) || LP.sameAddr(treasuryIn, LP.factory)) errors.Treasury = "This address cannot receive payouts.";
+      else treasury = LP.addr64(treasuryIn);
+    }
+
+    if (!$("ack1").checked || !$("ack2").checked) errors.Ack = "Please confirm both statements.";
+
+    const calldata = errors.Price || errors.Supply || errors.Limit || errors.Royalty ? null : [
+      ...LP.encodeByteArray(name),
+      ...LP.encodeByteArray(symbol),
+      ...LP.encodeByteArray(contractUri),
+      ...LP.encodeByteArray(hiddenUri),
+      ...LP.encodeByteArray(baseUri),
+      ...LP.u256Calldata(BigInt(supply)),
+      ...LP.u256Calldata(price),
+      LP.toHex(limit),
+      LP.toHex(start),
+      LP.toHex(royaltyBps),
+      treasury,
+    ];
+    return { errors, calldata, name, symbol, image, price, supply, limit, start, royaltyBps, treasury, mode };
+  }
+
+  const FIELDS = ["Name", "Symbol", "Desc", "Image", "Banner", "Website", "X", "Discord", "HiddenUri", "BaseUri", "Price", "Supply", "Limit", "Start", "Royalty", "Treasury", "Ack"];
+  const touched = new Set();
+
+  function showErrors(errors, all) {
+    for (const f of FIELDS) {
+      const msg = all || touched.has(f) ? errors[f] || "" : "";
+      const e = $("e" + f);
+      if (e) e.textContent = msg;
+      const input = $("f" + f);
+      if (input) input.classList.toggle("invalid", !!msg);
+    }
+  }
+
+  function updatePreview(c) {
+    $("pvName").textContent = c.name || "Your collection";
+    $("pvPrice").textContent = c.errors.Price ? "—" : LP.fmtToken(c.price);
+    $("pvSupply").textContent = "0 / " + (c.supply ? c.supply.toLocaleString("en-US") : "—");
+    $("pvStatus").textContent = c.start ? "Starts " + LP.fmtDate(c.start) : "Live at launch";
+    const fee = platform ? platform.feeBps : 500;
+    $("pvFeePct").textContent = LP.fmtBps(fee);
+    if (!c.errors.Price) {
+      const f = (c.price * BigInt(fee)) / 10000n;
+      $("pvPay").textContent = LP.fmtToken(c.price);
+      $("pvFee").textContent = LP.fmtToken(f);
+      $("pvYou").textContent = LP.fmtToken(c.price - f);
+    } else {
+      for (const id of ["pvPay", "pvFee", "pvYou"]) $(id).textContent = "—";
+    }
+    $("cDesc").textContent = `${val("fDesc").length} / ${DESC_MAX}`;
+    $("cDesc").classList.toggle("over", val("fDesc").length > DESC_MAX);
+  }
+
+  let lastImage = null;
+  function updateImage() {
+    const u = val("fImage");
+    if (u === lastImage) return;
+    lastImage = u;
+    const media = $("pvMedia");
+    media.classList.remove("loaded", "broken");
+    LP.monogram(media, val("fName") || "?", "preview");
+    const list = LP.httpCandidates(u, true);
+    if (list.length) LP.setImage($("pvImg"), list); else $("pvImg").removeAttribute("src");
+  }
+
+  function refresh() {
+    $("hiddenBox").hidden = radio("mode") === "revealed";
+    $("baseBox").hidden = radio("mode") !== "revealed";
+    $("fHiddenUri").hidden = radio("hiddenSrc") !== "custom";
+    $("fStart").hidden = radio("start") !== "later";
+    const c = collect();
+    showErrors(c.errors, false);
+    updatePreview(c);
+    updateImage();
+    return c;
+  }
+
+  function banner(kind, title, text) {
+    $("banners").replaceChildren(el("div", { className: "banner banner-" + kind },
+      el("span", { className: "icon", text: kind === "ok" ? "✓" : "!" }), el("div", null, el("b", { text: title }), el("p", { text }))));
+  }
+
+  async function submit(e) {
+    e.preventDefault();
+    if (busy) return;
+    const c = collect();
+    showErrors(c.errors, true);
+    const first = FIELDS.find((f) => c.errors[f]);
+    if (first) {
+      const node = $("f" + first) || $("e" + first);
+      if (node) node.scrollIntoView({ behavior: "smooth", block: "center" });
+      LP.setStatus($("createStatus"), "Please fix the highlighted fields.", "err");
+      return;
+    }
+    if (!LP.factory) { LP.setStatus($("createStatus"), "The launchpad is not live yet.", "err"); return; }
+    if (!(await LP.ensureReady())) return;
+    try {
+      platform = await LP.loadPlatform();
+    } catch (_) {
+      LP.setStatus($("createStatus"), "Starknet could not be reached. Try again.", "err");
+      return;
+    }
+    if (platform.paused) { LP.setStatus($("createStatus"), "Creating new collections is paused by the platform right now.", "err"); return; }
+    if (!LP.sameAddr(platform.token, LP.paymentToken)) { LP.setStatus($("createStatus"), "Factory payment token mismatch. Not launching.", "err"); return; }
+
+    const fee = (c.price * BigInt(platform.feeBps)) / 10000n;
+    const ok = await LP.confirmDialog("Launch this collection?", [
+      ["Name", `${c.name} (${c.symbol})`],
+      ["Price", LP.fmtToken(c.price)],
+      ["You receive per mint", `${LP.fmtToken(c.price - fee)} (platform fee ${LP.fmtBps(platform.feeBps)})`],
+      ["Supply", c.supply.toLocaleString("en-US")],
+      ["Max per wallet", c.limit ? String(c.limit) : "Unlimited"],
+      ["Mint start", c.start ? LP.fmtDate(c.start) : "Right after launch"],
+      ["Royalty", LP.fmtBps(c.royaltyBps)],
+      ["Payout wallet", c.treasury === "0x0" ? LP.wallet.account : c.treasury],
+      ["Metadata", c.mode === "revealed" ? "Revealed from the start" : "Hidden until reveal"],
+    ], { note: "The platform fee and the payment token (STRK) are fixed forever for this collection.", okText: "Launch" });
+    if (!ok) return;
+
+    busy = true;
+    $("createBtn").disabled = true;
+    $("createBtn").classList.add("busy");
+    const receipt = await LP.runTx([{ contract_address: LP.factory, entry_point: "create_collection", calldata: c.calldata }], $("createStatus"), {
+      pending: "Deploying your collection… ",
+      done: "Launched · ",
+    });
+    busy = false;
+    $("createBtn").disabled = false;
+    $("createBtn").classList.remove("busy");
+    if (!receipt) return;
+
+    const ev = (receipt.events || []).find((x) => LP.sameAddr(x.from_address, LP.factory) && x.keys && LP.sameAddr(x.keys[0], LP.SEL.CollectionCreated));
+    const addr = ev && LP.isAddress(LP.toHex(ev.keys[1])) ? LP.addr64(ev.keys[1]) : "";
+    if (!addr) { banner("ok", "Launched", "Your collection was created. Find it under My collections."); return; }
+    $("newAddress").textContent = addr;
+    $("viewLink").href = "collection.html?c=" + addr;
+    $("manageLink").href = "manage.html?c=" + addr;
+    $("successPanel").hidden = false;
+    $("successPanel").scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+  function init() {
+    LP.initChrome();
+    if (!LP.factory) banner("warn", "Launching soon", "The launchpad factory is not configured on this site yet. You can fill in the form, but launching is disabled.");
+    const form = $("createForm");
+    form.addEventListener("input", (e) => {
+      const id = (e.target.id || "").replace(/^f/, "");
+      if (id) touched.add(id);
+      if (e.target.id === "fSymbol") {
+        const up = e.target.value.toUpperCase();
+        if (up !== e.target.value) e.target.value = up;
+      }
+      refresh();
+    });
+    form.addEventListener("change", (e) => {
+      if (e.target.id === "ack1" || e.target.id === "ack2") touched.add("Ack");
+      refresh();
+    });
+    form.addEventListener("submit", submit);
+    refresh();
+    if (LP.factory) {
+      LP.loadPlatform().then((p) => {
+        platform = p;
+        refresh();
+        if (p.paused) banner("warn", "Creation paused", "The platform has temporarily paused new launches. Existing collections are not affected.");
+      }).catch(() => {});
+    }
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
+})();

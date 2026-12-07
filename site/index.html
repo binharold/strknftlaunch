@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; connect-src https:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>{platform} — NFT launchpad on Starknet</title>
+  <meta name="description" content="Launch or mint ERC-721 collections on Starknet. Paid STRK mints only, settled straight to the creator in one transaction.">
+  <meta property="og:title" content="NFT launchpad on Starknet">
+  <meta property="og:description" content="Anyone can launch an NFT collection on Starknet. Paid STRK mints only, no free mints, transparent 5% platform fee.">
+  <meta name="theme-color" content="#07090e">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html" aria-label="Home">
+        <img class="brand-mark" src="assets/favicon.svg" width="28" height="28" alt="">
+        <span class="brand-name" data-platform-name>STRK NFT Launch</span>
+        <span class="net-chip" id="networkBadge">STARKNET</span>
+      </a>
+      <nav class="topnav" aria-label="Primary">
+        <a href="index.html#explore" aria-current="page">Explore</a>
+        <a href="create.html">Launch</a>
+        <a href="manage.html">My collections</a>
+      </nav>
+      <button class="btn btn-ghost btn-sm" id="walletBtn" type="button">Connect wallet</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div>
+        <p class="kicker">Starknet NFT launchpad · STRK mints</p>
+        <h1>Launch your NFT collection on <span class="accent">Starknet</span>.</h1>
+        <p class="lead">Anyone can launch an ERC-721 collection in a few minutes, with no code and no approval queue. Every mint is paid in STRK and settles straight to the creator's wallet in the same transaction.</p>
+        <div class="row-wrap">
+          <a class="btn btn-primary btn-lg" href="create.html">Launch a collection</a>
+          <a class="btn btn-ghost btn-lg" href="#explore">Explore drops</a>
+        </div>
+      </div>
+      <aside class="hero-card" aria-label="Platform at a glance">
+        <h3>Platform at a glance</h3>
+        <div class="stats">
+          <div class="stat"><b id="statCount">—</b><span>Collections launched</span></div>
+          <div class="stat"><b id="statFee">5%</b><span>Platform fee per mint</span></div>
+          <div class="stat"><b>STRK</b><span>Only payment token</span></div>
+          <div class="stat"><b>0</b><span>Free mints or airdrops</span></div>
+        </div>
+        <p class="small muted" id="feeNote">The fee is locked into each collection when it launches and can never go above 10%.</p>
+      </aside>
+    </section>
+
+    <section class="section" id="featuredSection" hidden>
+      <div class="section-head">
+        <div><span class="eyebrow">Featured</span><h2>Featured drops</h2></div>
+      </div>
+      <div class="grid" id="featuredGrid"></div>
+    </section>
+
+    <section class="section" id="explore">
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">Explore</span>
+          <h2>All collections</h2>
+          <p>Every collection launched on the platform, newest first, read live from Starknet.</p>
+        </div>
+      </div>
+      <div class="toolbar">
+        <div class="tabs" role="tablist" aria-label="Filter by status">
+          <button class="tab is-active" type="button" role="tab" data-filter="all" aria-selected="true">All</button>
+          <button class="tab" type="button" role="tab" data-filter="live" aria-selected="false">Live</button>
+          <button class="tab" type="button" role="tab" data-filter="upcoming" aria-selected="false">Upcoming</button>
+          <button class="tab" type="button" role="tab" data-filter="ended" aria-selected="false">Sold out</button>
+        </div>
+        <label class="toggle"><input type="checkbox" id="verifiedOnly"> Verified only</label>
+        <span class="spacer"></span>
+        <input class="search" id="search" type="search" placeholder="Search by name or paste a 0x address" autocomplete="off" spellcheck="false" maxlength="80">
+      </div>
+      <div class="grid" id="grid"></div>
+      <p class="msg" id="msg" hidden></p>
+      <div class="more"><button class="btn btn-ghost" id="moreBtn" type="button" hidden>Load more</button></div>
+    </section>
+
+    <section class="section" id="how">
+      <div class="section-head">
+        <div><span class="eyebrow">How it works</span><h2>Two sides, one transaction</h2></div>
+      </div>
+      <div class="cards-2">
+        <div class="info-card">
+          <h3>For collectors</h3>
+          <ol class="steps">
+            <li><span class="num">01</span><div><b>Connect a Starknet wallet</b>Ready (Argent X), Braavos or any wallet that supports the Starknet Wallet API.</div></li>
+            <li><span class="num">02</span><div><b>Pick a drop and check the badge</b>Green means verified by the platform. Red means unverified: check the creator's official links first.</div></li>
+            <li><span class="num">03</span><div><b>Mint in one transaction</b>Your wallet shows an exact STRK approval and the mint together. Nothing extra is ever approved.</div></li>
+          </ol>
+        </div>
+        <div class="info-card">
+          <h3>For creators</h3>
+          <ol class="steps">
+            <li><span class="num">01</span><div><b>Put your artwork on IPFS</b>Upload images and metadata (Pinata, Filebase, NFT.Storage…). Keep the final metadata private until reveal.</div></li>
+            <li><span class="num">02</span><div><b>Fill in the launch form</b>Name, price in STRK, supply, wallet limit, start time and royalty. Everything is checked before you sign.</div></li>
+            <li><span class="num">03</span><div><b>Sign once, you're live</b>Your collection contract is deployed and listed immediately. You own it: nobody else can change it.</div></li>
+            <li><span class="num">04</span><div><b>Manage and reveal</b>Pause, change the price, reveal metadata and freeze it forever from your creator panel.</div></li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="rules">
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">Rules</span>
+          <h2>The same rules for every collection</h2>
+          <p>These are enforced by the smart contracts, not by promises. No creator, and not the platform either, can switch them off.</p>
+        </div>
+      </div>
+      <div class="cards-3">
+        <div class="info-card"><h3><span class="num">01</span>Paid mints, STRK only</h3><p>Every collection sells at a price above zero, in STRK. The payment token is fixed by the factory and cannot be swapped.</p></div>
+        <div class="info-card"><h3><span class="num">02</span>No free mint, no airdrop</h3><p>There is no owner mint. Creators pay the same price as everyone else to mint from their own collection.</p></div>
+        <div class="info-card"><h3><span class="num">03</span>Transparent platform fee</h3><p>The platform fee (<span id="ruleFee">5%</span>) is included in the price, shown on every mint page and locked into a collection when it launches. It can never exceed 10%.</p></div>
+        <div class="info-card"><h3><span class="num">04</span>Supply can only go down</h3><p>Creators can close a collection early, but they can never mint more than the supply announced at launch.</p></div>
+        <div class="info-card"><h3><span class="num">05</span>Royalty capped at 10%</h3><p>The secondary-sale royalty (ERC-2981) a creator can set is capped on-chain.</p></div>
+        <div class="info-card"><h3><span class="num">06</span>Nobody holds your STRK</h3><p>Payments go straight from the buyer to the platform treasury and the creator's payout wallet. Contracts are non-upgradeable and never hold funds.</p></div>
+      </div>
+    </section>
+
+    <section class="section" id="trust">
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">Trust</span>
+          <h2>Verified or unverified?</h2>
+          <p>Launching is permissionless: anyone can create a collection and it is listed right away. That is why every collection carries a badge.</p>
+        </div>
+      </div>
+      <div class="cards-2">
+        <div class="banner banner-ok"><span class="icon">✓</span><div><b>Verified</b><p>The platform team checked that the collection really belongs to the creator it claims to be. It is still your decision to mint.</p></div></div>
+        <div class="banner banner-warn"><span class="icon">!</span><div><b>Unverified</b><p>Not checked yet. It may be perfectly legitimate, but anyone can copy a name or artwork. Confirm the contract address on the creator's official channels before you mint.</p></div></div>
+      </div>
+      <p class="small muted">Collections reported as scams can be removed from this site. Removal only hides them here; nobody can change or delete an on-chain contract.</p>
+    </section>
+
+    <section class="section" id="faq">
+      <div class="section-head"><div><span class="eyebrow">FAQ</span><h2>Questions</h2></div></div>
+      <div class="faq">
+        <details><summary>What does a mint cost?</summary><p>The price the creator set, in STRK, plus the Starknet network fee. The platform fee is already included in the price, not added on top. The mint page shows exactly how the price is split before you sign.</p></details>
+        <details><summary>Where does my STRK go?</summary><p>In the same transaction, the platform fee goes to the platform treasury and the rest goes to the creator's payout wallet. The collection contract never holds funds, so there is nothing to withdraw or lose.</p></details>
+        <details><summary>Is there a whitelist, a free mint or a team reserve?</summary><p>No. Every collection on this launchpad is a public, paid mint. The contracts have no free-mint, airdrop or owner-mint function at all.</p></details>
+        <details><summary>Why does my NFT show a placeholder image?</summary><p>Most collections hide their artwork until the creator reveals it, so nobody can pick the rare pieces in advance. After the reveal your NFT shows its final image; marketplaces may need a refresh.</p></details>
+        <details><summary>How do I launch my own collection?</summary><p>Open the Launch page, connect your wallet and fill in the form. You need your collection image on IPFS (or https). The final token metadata can be added later with a reveal. Launching costs only the network fee.</p></details>
+        <details><summary>Can the platform change or stop my collection?</summary><p>No. The platform owner can verify collections, hide scams from this website and change the fee for collections launched in the future. It cannot mint, change your price, touch your funds or edit your metadata.</p></details>
+        <details><summary>Has this been audited?</summary><p>The contracts are built on OpenZeppelin Contracts for Cairo and come with a full automated test suite, but the launchpad itself has not had a paid third-party audit. The source code is public.</p></details>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="footer-inner">
+      <span>© <span id="year"></span> <span data-platform-name>STRK NFT Launch</span> · Built on Starknet</span>
+      <span>Factory: <a id="factoryLink" class="mono" target="_blank" rel="noopener noreferrer">—</a></span>
+      <div class="footer-links">
+        <a href="index.html#rules">Rules</a>
+        <a href="index.html#faq">FAQ</a>
+        <a id="xLink" hidden target="_blank" rel="noopener noreferrer">X</a>
+        <a id="discordLink" hidden target="_blank" rel="noopener noreferrer">Discord</a>
+        <a id="sourceLink" hidden target="_blank" rel="noopener noreferrer">Source code</a>
+        <a href="platform.html">Platform admin</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="config.js"></script>
+  <script src="lib.js"></script>
+  <script src="home.js"></script>
+</body>
+</html>

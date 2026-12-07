@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; connect-src https:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="robots" content="noindex">
+  <title>My collections — {platform}</title>
+  <meta name="theme-color" content="#07090e">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html" aria-label="Home">
+        <img class="brand-mark" src="assets/favicon.svg" width="28" height="28" alt="">
+        <span class="brand-name" data-platform-name>STRK NFT Launch</span>
+        <span class="net-chip" id="networkBadge">STARKNET</span>
+      </a>
+      <nav class="topnav" aria-label="Primary">
+        <a href="index.html#explore">Explore</a>
+        <a href="create.html">Launch</a>
+        <a href="manage.html" aria-current="page">My collections</a>
+      </nav>
+      <button class="btn btn-ghost btn-sm" id="walletBtn" type="button">Connect wallet</button>
+    </div>
+  </header>
+
+  <main class="section">
+    <div id="banners"></div>
+
+    <!-- No collection selected: list of the connected wallet's collections -->
+    <div id="listView" hidden>
+      <div class="section-head">
+        <div><span class="eyebrow">Creator panel</span><h2>My collections</h2><p>Collections launched from your connected wallet.</p></div>
+        <a class="btn btn-primary" href="create.html">Launch a new one</a>
+      </div>
+      <div class="list" id="myList"></div>
+      <p class="msg" id="listMsg" hidden></p>
+      <div class="panel" id="openBox">
+        <h3>Open a collection by address</h3>
+        <p class="panel-sub">For collections whose ownership was transferred to you.</p>
+        <div class="row-wrap"><input id="openAddr" type="text" placeholder="0x…" spellcheck="false" class="search"><button class="btn btn-ghost" id="openBtn" type="button">Open</button></div>
+      </div>
+    </div>
+
+    <!-- One collection -->
+    <div id="manageView" hidden>
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">Creator panel</span>
+          <h2 id="mName">…</h2>
+          <div class="row-wrap" id="mChips"></div>
+        </div>
+        <div class="row-wrap">
+          <a class="btn btn-ghost" id="pageLink">Open mint page</a>
+          <a class="btn btn-ghost" href="manage.html">All my collections</a>
+        </div>
+      </div>
+
+      <div class="panel">
+        <dl class="kv" id="overview"></dl>
+      </div>
+
+      <div class="manage-grid">
+        <div class="panel" id="salePanel">
+          <h3>Sale</h3>
+          <p class="panel-sub">Pausing stops new mints immediately. Existing NFTs are not affected.</p>
+          <div class="action">
+            <span class="label">Status: <span id="saleState" class="mono"></span></span>
+            <div class="row-wrap"><button class="btn btn-ghost" id="pauseBtn" type="button">Pause sale</button><button class="btn btn-ghost" id="resumeBtn" type="button">Resume sale</button></div>
+          </div>
+          <div class="action">
+            <label class="label" for="startInput">Mint start (your local time)</label>
+            <div class="row-wrap"><input id="startInput" type="datetime-local"><button class="btn btn-ghost" id="startBtn" type="button">Set start</button></div>
+            <button class="linklike small" id="startNowBtn" type="button">Open minting right now</button>
+          </div>
+          <p class="status" id="saleStatus" role="status"></p>
+        </div>
+
+        <div class="panel" id="pricePanel">
+          <h3>Price &amp; limits</h3>
+          <p class="panel-sub">Changes apply to the next mint. The price can never be 0.</p>
+          <div class="action">
+            <label class="label" for="priceInput">Price per NFT (STRK)</label>
+            <div class="row-wrap"><input id="priceInput" type="text" inputmode="decimal"><button class="btn btn-ghost" id="priceBtn" type="button">Update</button></div>
+          </div>
+          <div class="action">
+            <label class="label" for="limitInput">Max per wallet (0 = unlimited)</label>
+            <div class="row-wrap"><input id="limitInput" type="text" inputmode="numeric"><button class="btn btn-ghost" id="limitBtn" type="button">Update</button></div>
+          </div>
+          <div class="action">
+            <label class="label" for="supplyInput">Reduce max supply (irreversible)</label>
+            <div class="row-wrap"><input id="supplyInput" type="text" inputmode="numeric"><button class="btn btn-danger" id="supplyBtn" type="button">Reduce</button></div>
+            <span class="hint small muted" id="supplyHint"></span>
+          </div>
+          <p class="status" id="priceStatus" role="status"></p>
+        </div>
+
+        <div class="panel" id="payoutPanel">
+          <h3>Payouts &amp; royalty</h3>
+          <p class="panel-sub">Your share of each mint goes straight to the payout wallet.</p>
+          <div class="action">
+            <label class="label" for="treasuryInput">Payout wallet</label>
+            <div class="row-wrap"><input id="treasuryInput" type="text" spellcheck="false"><button class="btn btn-ghost" id="treasuryBtn" type="button">Update</button></div>
+          </div>
+          <div class="action">
+            <label class="label" for="royaltyAddr">Royalty receiver and rate (max 10%)</label>
+            <input id="royaltyAddr" type="text" spellcheck="false">
+            <div class="row-wrap"><div class="input-suffix"><input id="royaltyPct" type="text" inputmode="decimal"><span>%</span></div><button class="btn btn-ghost" id="royaltyBtn" type="button">Update</button></div>
+          </div>
+          <p class="status" id="payoutStatus" role="status"></p>
+        </div>
+
+        <div class="panel" id="metaPanel">
+          <h3>Token metadata</h3>
+          <p class="panel-sub" id="metaState"></p>
+          <div class="action">
+            <label class="label" for="hiddenInput">Pre-reveal metadata (placeholder JSON)</label>
+            <div class="row-wrap"><input id="hiddenInput" type="text" spellcheck="false"><button class="btn btn-ghost" id="hiddenBtn" type="button">Update</button></div>
+          </div>
+          <div class="action">
+            <label class="label" for="revealInput">Reveal: metadata folder (must end with “/”)</label>
+            <div class="row-wrap"><input id="revealInput" type="text" placeholder="ipfs://<folder CID>/" spellcheck="false"><button class="btn btn-primary" id="revealBtn" type="button">Reveal</button></div>
+            <span class="hint small muted">Token 7 will read &lt;folder&gt;7. You can reveal again to fix mistakes until you freeze.</span>
+          </div>
+          <div class="action">
+            <label class="label" for="freezeInput">Freeze metadata forever: type FREEZE</label>
+            <div class="row-wrap"><input id="freezeInput" type="text" autocomplete="off"><button class="btn btn-danger" id="freezeBtn" type="button">Freeze</button></div>
+          </div>
+          <p class="status" id="metaStatus" role="status"></p>
+        </div>
+
+        <div class="panel" id="profilePanel">
+          <h3>Collection profile</h3>
+          <p class="panel-sub">Shown on your mint page. Stored on-chain; editable any time.</p>
+          <div class="field"><label for="pDesc">Description</label><textarea id="pDesc" maxlength="900"></textarea></div>
+          <div class="field"><label for="pImage">Collection image</label><input id="pImage" type="text" placeholder="ipfs://… or https://…" spellcheck="false"></div>
+          <div class="field"><label for="pBanner">Banner image</label><input id="pBanner" type="text" placeholder="ipfs://… or https://…" spellcheck="false"></div>
+          <div class="field-row three">
+            <div class="field"><label for="pWebsite">Website</label><input id="pWebsite" type="text" placeholder="https://…" spellcheck="false"></div>
+            <div class="field"><label for="pX">X</label><input id="pX" type="text" placeholder="@handle" spellcheck="false"></div>
+            <div class="field"><label for="pDiscord">Discord</label><input id="pDiscord" type="text" placeholder="https://discord.gg/…" spellcheck="false"></div>
+          </div>
+          <div class="row-wrap end"><button class="btn btn-ghost" id="profileBtn" type="button">Save profile</button></div>
+          <p class="status" id="profileStatus" role="status"></p>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    <div class="footer-inner">
+      <span>© <span id="year"></span> <span data-platform-name>STRK NFT Launch</span> · Built on Starknet</span>
+      <span>Factory: <a id="factoryLink" class="mono" target="_blank" rel="noopener noreferrer">—</a></span>
+      <div class="footer-links">
+        <a href="index.html#rules">Rules</a>
+        <a href="index.html#faq">FAQ</a>
+        <a id="xLink" hidden target="_blank" rel="noopener noreferrer">X</a>
+        <a id="discordLink" hidden target="_blank" rel="noopener noreferrer">Discord</a>
+        <a id="sourceLink" hidden target="_blank" rel="noopener noreferrer">Source code</a>
+        <a href="platform.html">Platform admin</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="config.js"></script>
+  <script src="lib.js"></script>
+  <script src="manage.js"></script>
+</body>
+</html>

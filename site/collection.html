@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; connect-src https:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>Collection — {platform}</title>
+  <meta name="description" content="Mint this collection on Starknet with STRK.">
+  <meta name="theme-color" content="#07090e">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html" aria-label="Home">
+        <img class="brand-mark" src="assets/favicon.svg" width="28" height="28" alt="">
+        <span class="brand-name" data-platform-name>STRK NFT Launch</span>
+        <span class="net-chip" id="networkBadge">STARKNET</span>
+      </a>
+      <nav class="topnav" aria-label="Primary">
+        <a href="index.html#explore">Explore</a>
+        <a href="create.html">Launch</a>
+        <a href="manage.html">My collections</a>
+      </nav>
+      <button class="btn btn-ghost btn-sm" id="walletBtn" type="button">Connect wallet</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="profile">
+      <div id="banners"></div>
+      <div class="media banner-img empty" id="bannerMedia"><img id="bannerImg" alt=""></div>
+      <div class="profile-head">
+        <div class="media avatar" id="avatarMedia"><img id="avatarImg" alt=""></div>
+        <div class="profile-title">
+          <h1 id="cName">Loading…</h1>
+          <div class="row-wrap" id="cChips"></div>
+        </div>
+      </div>
+      <p class="profile-desc" id="cDesc"></p>
+      <div class="row-wrap profile-links" id="cLinks"></div>
+    </div>
+
+    <section class="section" id="mint">
+      <div class="layout-2">
+        <div>
+          <div class="media preview-media" id="previewMedia"><img id="previewImg" alt=""></div>
+        </div>
+        <aside class="panel mint-panel" aria-label="Mint">
+          <div class="mint-head">
+            <span id="saleChip" class="chip">—</span>
+            <span class="countdown" id="countdown" hidden></span>
+          </div>
+          <div class="price-row">
+            <span class="muted">Price per NFT</span>
+            <b id="price">—</b>
+          </div>
+          <div class="c-meta"><span>Minted</span><span class="mono" id="mintedText">— / —</span></div>
+          <div class="progress" role="progressbar" aria-label="Minted" aria-valuemin="0" aria-valuemax="100" id="progressBar"><span id="progressFill"></span></div>
+
+          <div class="mint-row">
+            <div class="qty">
+              <button id="qtyMinus" type="button" aria-label="One less">−</button>
+              <output id="qty" aria-live="polite">1</output>
+              <button id="qtyPlus" type="button" aria-label="One more">+</button>
+            </div>
+            <button class="btn btn-primary btn-lg" id="mintBtn" type="button" disabled>Loading…</button>
+          </div>
+
+          <div class="breakdown" aria-label="Payment breakdown">
+            <div><span>Price × <span id="bdQty">1</span></span><b id="bdTotal">—</b></div>
+            <div><span>to the creator</span><b id="bdCreator">—</b></div>
+            <div><span>platform fee (<span id="bdFeePct">—</span>, included)</span><b id="bdFee">—</b></div>
+            <div class="total"><span>You pay (+ network fee)</span><b id="bdPay">—</b></div>
+          </div>
+          <p class="small muted" id="walletLine"></p>
+          <p class="status" id="mintStatus" role="status" aria-live="polite"></p>
+          <p class="small muted">Your wallet shows an exact STRK approval and the mint as one transaction. Nothing else is approved.</p>
+          <a class="btn btn-ghost btn-sm" id="manageLink" hidden>Manage this collection</a>
+        </aside>
+      </div>
+    </section>
+
+    <section class="section" id="details">
+      <div class="cards-2">
+        <div class="panel">
+          <h2>Collection details</h2>
+          <dl class="kv" id="detailsList"></dl>
+        </div>
+        <div class="panel">
+          <h2>Before you mint</h2>
+          <ul class="steps">
+            <li><span class="num">01</span><div><b>Check the badge</b>Unverified collections were not checked by the platform. Confirm the contract address on the creator's official channels.</div></li>
+            <li><span class="num">02</span><div><b>Paid mint only</b>Nobody, including the creator, can mint for free. The price and the split are shown above.</div></li>
+            <li><span class="num">03</span><div><b>Artwork may be hidden</b>Until the reveal, every NFT shows the same placeholder. Metadata can be frozen forever afterwards.</div></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="gallery">
+      <div class="section-head">
+        <div><span class="eyebrow">On-chain gallery</span><h2>Minted NFTs</h2><p class="mono small muted" id="galCount"></p></div>
+      </div>
+      <div class="toolbar">
+        <div class="tabs" role="tablist" aria-label="Gallery filter">
+          <button class="tab is-active" id="galAll" type="button" role="tab" aria-selected="true">All</button>
+          <button class="tab" id="galMine" type="button" role="tab" aria-selected="false">Mine <span id="galMineCount"></span></button>
+        </div>
+        <span class="spacer"></span>
+        <input class="search" id="galSearch" type="search" inputmode="numeric" placeholder="Token # (e.g. 42)" autocomplete="off" maxlength="7">
+        <select id="galSort" aria-label="Sort">
+          <option value="desc">Newest first</option>
+          <option value="asc">Oldest first</option>
+        </select>
+      </div>
+      <div class="nft-grid" id="galGrid"></div>
+      <p class="msg" id="galMsg" hidden></p>
+      <div class="more"><button class="btn btn-ghost" id="galMore" type="button" hidden>Load more</button></div>
+    </section>
+  </main>
+
+  <dialog class="dialog token-dialog" id="tokenDialog">
+    <div class="dialog-head"><h3 id="tdId">#</h3><button class="dialog-x" id="tdClose" type="button" aria-label="Close">×</button></div>
+    <div class="token-body">
+      <div class="media"><img id="tdImg" alt=""></div>
+      <div>
+        <h3 id="tdName"></h3>
+        <p class="muted small" id="tdDesc"></p>
+        <dl class="attrs" id="tdAttrs"></dl>
+        <dl class="kv"><dt>Owner</dt><dd><a id="tdOwner" target="_blank" rel="noopener noreferrer">—</a></dd></dl>
+        <a class="btn btn-ghost btn-sm" id="tdMarket" target="_blank" rel="noopener noreferrer" hidden>View on marketplace</a>
+      </div>
+    </div>
+  </dialog>
+
+  <footer>
+    <div class="footer-inner">
+      <span>© <span id="year"></span> <span data-platform-name>STRK NFT Launch</span> · Built on Starknet</span>
+      <span>Factory: <a id="factoryLink" class="mono" target="_blank" rel="noopener noreferrer">—</a></span>
+      <div class="footer-links">
+        <a href="index.html#rules">Rules</a>
+        <a href="index.html#faq">FAQ</a>
+        <a id="xLink" hidden target="_blank" rel="noopener noreferrer">X</a>
+        <a id="discordLink" hidden target="_blank" rel="noopener noreferrer">Discord</a>
+        <a id="sourceLink" hidden target="_blank" rel="noopener noreferrer">Source code</a>
+        <a href="platform.html">Platform admin</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="config.js"></script>
+  <script src="lib.js"></script>
+  <script src="collection.js"></script>
+</body>
+</html>
