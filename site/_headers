@@ -16,3 +16,13 @@ https://:version.:project.pages.dev/*
 # Self-hosted fonts never change under the same name.
 /assets/fonts/*
   Cache-Control: public, max-age=31536000, immutable
+
+# Scripts and styles must never be served stale after a deploy: a new config.js
+# (factory, featured, RPC list) or a fixed lib.js has to reach every visitor at once.
+# /*.js also covers /config.js. In Cloudflare, set Caching > Browser Cache TTL to
+# "Respect Existing Headers", or the zone setting overrides these values.
+/*.js
+  Cache-Control: public, max-age=0, must-revalidate
+
+/*.css
+  Cache-Control: public, max-age=0, must-revalidate

@@ -39,7 +39,7 @@
     balance_of: "0x35a73cd311a05d46deda634c5ee045db92f811b4e74bca4437fcb5302b7af33",
     owner_of: "0x3552df12bdc6089cf963c40c4cf56fbfd4bd14680c244d1c5494c2790f1ea5c",
     token_uri: "0x226ad7e84c1fe08eb4c525ed93cccadf9517670341304571e66f7c4f95cbe54",
-    default_royalty: "0x10f9a12b652f816c2303a0d6e80e24ea1929e79f4c502b8401325f93c72bc6e",
+    royalty_info: "0x345dd6e5cb47eaa078f32efd06c3f2987cf8f2a8bbe65ca28ecb93f30c247ae",
     CollectionCreated: "0xfca650bfd622aeae91aa1471499a054e4c7d3f0d75fbcb98bdb3bbb0358b0c",
     Minted: "0x10bf1371d2e8135b470f00faa9f2c8b17d141530da60511c52125e2228908e5",
   };
@@ -127,6 +127,11 @@
     return whole.toLocaleString("en-US") + (frac ? "." + frac : "");
   }
   const fmtToken = (v) => `${formatUnits(v)} ${symbol}`;
+
+  // Site policy, not a contract rule: the lowest mint price the launch and creator forms
+  // accept. Dust prices (1 wei) would be free mints in all but name, with a 0 platform fee.
+  const MIN_PRICE_TEXT = "0.1";
+  const MIN_PRICE = parseUnits(MIN_PRICE_TEXT);
   const fmtBps = (bps) => `${(Number(bps) / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}%`;
   const explorerBase = () => safeUrl(C.explorer && C.explorer[network]) || (network === "sepolia" ? "https://sepolia.voyager.online" : "https://voyager.online");
   const explorerTx = (h) => `${explorerBase()}/tx/${addr64(h)}`;
@@ -416,7 +421,7 @@
   // ------------------------------------------------------------------
   // Metadata (IPFS / https / inline data: JSON) — all treated as untrusted input
   // ------------------------------------------------------------------
-  const DEFAULT_GATEWAYS = ["https://ipfs.io/ipfs/", "https://dweb.link/ipfs/"];
+  const DEFAULT_GATEWAYS = ["https://ipfs.io/ipfs/", "https://dweb.link/ipfs/", "https://gateway.pinata.cloud/ipfs/", "https://ipfs.filebase.io/ipfs/"];
   const gateways = (Array.isArray(C.ipfsGateways) ? C.ipfsGateways : DEFAULT_GATEWAYS)
     .filter((g) => safeUrl(g) && g.endsWith("/"));
 
@@ -924,7 +929,7 @@
     C, SEL, LIMITS, CHAIN_IDS, NETWORK_NAMES, MAX_U32, MAX_U64,
     network, decimals, symbol, factory, paymentToken, platformName,
     $, el, isAddress, toHex, addr64, sameAddr, u256, u256Calldata, bool, num, sleep, short, clip,
-    parseUnits, formatUnits, fmtToken, fmtBps, explorerTx, explorerContract, safeUrl, getParam, utf8Len,
+    parseUnits, formatUnits, fmtToken, fmtBps, MIN_PRICE, MIN_PRICE_TEXT, explorerTx, explorerContract, safeUrl, getParam, utf8Len,
     rpc, call, callReq, rpcMany,
     encodeByteArray, decodeByteArray, decodeByteArrayAt, decodeLaunchInfo, decodePlatformInfo, decodeEntryAt, decodeEntries,
     loadPlatform, loadEntries, loadCollections, verifyCollection, tokenOk, chainNow, statusOf, STATUS_LABEL,

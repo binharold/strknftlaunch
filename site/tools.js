@@ -172,6 +172,7 @@
       imageExt: $("zExt").value,
       singleImageUri: $("zSingleImg").value,
       attributes: $("zTraits").value,
+      seed: $("zSeed").value,
     };
   }
 
@@ -180,13 +181,48 @@
     const isGenesis = opts.imageMode === "pq-genesis";
     $("zImgBaseBox").hidden = opts.imageMode === "single";
     $("zSingleImgBox").hidden = opts.imageMode !== "single";
-    if ($("zGenesisNote")) $("zGenesisNote").hidden = !isGenesis;
+    $("zGenesisNote").hidden = !isGenesis;
+    $("zSeedBox").hidden = !isGenesis;
+    $("zUnrevealedBtn").hidden = !isGenesis;
     $("zSupply").disabled = isGenesis;
     if (isGenesis) $("zSupply").value = "3333";
-    const [first] = isGenesis
-      ? LPT.generateGenesisMetadataFiles({ ...opts, previewOnly: true })
-      : LPT.generateMetadataFiles({ ...opts, supply: 1 });
+    const first = isGenesis
+      ? LPT.genesisPreviewEntry(opts)
+      : LPT.generateMetadataFiles({ ...opts, supply: 1 })[0];
     $("zPreview").textContent = first ? first.jsonString : "{}";
+  }
+
+  async function downloadGenesisZip(opts) {
+    let seed = String(opts.seed || "").trim();
+    let randomSeed = false;
+    if (!seed) {
+      seed = LPT.randomGenesisSeed();
+      randomSeed = true;
+    }
+    const norm = LPT.normalizeGenesisSeed(seed);
+    if (!norm.ok) return LP.setStatus($("zStatus"), norm.error, "err");
+    const btn = $("zDownloadBtn");
+    btn.disabled = true;
+    btn.classList.add("busy");
+    LP.setStatus($("zStatus"), "Shuffling 3,333 tokens from the seed…");
+    try {
+      const out = await LPT.generateGenesisMetadataFiles({ ...opts, seed: norm.seed });
+      const slug = "starkquanta-genesis-metadata.zip";
+      LPT.downloadBlob(LPT.buildZip(out.files), slug);
+      if (randomSeed) $("zSeed").value = out.seed;
+      $("gvSeed").value = out.seed;
+      LP.setStatus(
+        $("zStatus"),
+        `Built metadata/1..3333 in ${slug} (unrevealed.json is NOT inside). Seed: ${out.seed} · Fingerprint: ${out.fingerprint}`
+          + (randomSeed ? " · Random seed: fine for a private test, not verifiable in advance." : ""),
+        "ok"
+      );
+    } catch (err) {
+      LP.setStatus($("zStatus"), (err && err.message) || "Could not build the Genesis metadata.", "err");
+    } finally {
+      btn.disabled = false;
+      btn.classList.remove("busy");
+    }
   }
 
   function initZip() {
@@ -198,7 +234,7 @@
     $("zDownloadBtn").addEventListener("click", () => {
       const opts = zipOptions();
       const isGenesis = opts.imageMode === "pq-genesis";
-      const rawSupply = isGenesis ? 3333 : Math.floor(Number(opts.supply));
+      const rawSupply = isGenesis ? LPT.GENESIS_SUPPLY : Math.floor(Number(opts.supply));
       if (!Number.isFinite(rawSupply) || rawSupply < 1 || rawSupply > 10000) {
         return LP.setStatus($("zStatus"), "Enter a whole supply between 1 and 10,000.", "err");
       }
@@ -208,23 +244,67 @@
       if (opts.imageMode === "single" && !String(opts.singleImageUri || "").trim()) {
         return LP.setStatus($("zStatus"), "Enter your single image URI.", "err");
       }
-      const files = isGenesis
-        ? LPT.generateGenesisMetadataFiles(opts)
-        : LPT.generateMetadataFiles(opts);
-      const zip = LPT.buildZip(files);
-      const slug = isGenesis
-        ? "starkquanta-genesis-metadata.zip"
-        : (String(opts.name || "metadata").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "collection") + "-metadata.zip";
-      LPT.downloadBlob(zip, slug);
-      LP.setStatus(
-        $("zStatus"),
-        isGenesis
-          ? `Generated 3,333 cryptographically shuffled extensionless PQ files (metadata/1..3333) + unrevealed.json in ${slug}.`
-          : `Generated ${files.length} extensionless files (metadata/1..${files.length}) in ${slug}.`,
-        "ok"
-      );
+      if (isGenesis) return downloadGenesisZip(opts);
+      const files = LPT.generateMetadataFiles(opts);
+      const slug = (String(opts.name || "metadata").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "collection") + "-metadata.zip";
+      LPT.downloadBlob(LPT.buildZip(files), slug);
+      LP.setStatus($("zStatus"), `Generated ${files.length} extensionless files (metadata/1..${files.length}) in ${slug}.`, "ok");
+    });
+    $("zUnrevealedBtn").addEventListener("click", () => {
+      const opts = zipOptions();
+      if (!String(opts.imagesBaseUri || "").trim()) return LP.setStatus($("zStatus"), "Enter your images folder URI.", "err");
+      const file = LPT.genesisUnrevealedFile(opts);
+      LPT.downloadBlob(new Blob([file.data], { type: "application/json" }), file.name);
+      LP.setStatus($("zStatus"), "Downloaded unrevealed.json. Upload it as a single file (not inside the metadata folder) and use its ipfs:// link as the hidden metadata.", "ok");
     });
     refreshZipPreview();
+  }
+
+  // ------------------------------------------------------------------
+  // Genesis fairness check: seed + token ID -> tier
+  // ------------------------------------------------------------------
+  function initGenesisVerify() {
+    let seq = 0;
+    let timer = 0;
+    const run = async (fromInput) => {
+      const my = ++seq;
+      const seedRaw = $("gvSeed").value;
+      const tokenRaw = String($("gvToken").value || "").trim();
+      const norm = LPT.normalizeGenesisSeed(seedRaw);
+      $("gvResult").hidden = true;
+      if (!norm.ok) {
+        LP.setStatus($("gvStatus"), fromInput && norm.empty ? "" : norm.error, fromInput && norm.empty ? "" : "err");
+        return;
+      }
+      if (!/^\d{1,4}$/.test(tokenRaw) || Number(tokenRaw) < 1 || Number(tokenRaw) > LPT.GENESIS_SUPPLY) {
+        LP.setStatus($("gvStatus"), "Token ID must be a whole number from 1 to 3,333.", "err");
+        return;
+      }
+      LP.setStatus($("gvStatus"), "Recomputing the shuffle…");
+      try {
+        const r = await LPT.genesisTierOf(norm.seed, Number(tokenRaw));
+        if (my !== seq) return;
+        const t = r.tier;
+        $("gvResult").replaceChildren(...[
+          ["Token", "#" + r.tokenId],
+          ["Scheme", t.name],
+          ["Rarity", `${t.tier} (${t.count.toLocaleString("en-US")} of 3,333 · ${t.share})`],
+          ["Standard", `${t.nist} · ${t.level}`],
+          ["Seed used", r.seed],
+          ["Shuffle fingerprint", r.fingerprint],
+        ].flatMap(([k, v]) => [LP.el("dt", { text: k }), LP.el("dd", { text: v })]));
+        $("gvResult").hidden = false;
+        LP.setStatus($("gvStatus"), `Token #${r.tokenId} is ${t.name} (${t.tier}).`, "ok");
+      } catch (err) {
+        if (my !== seq) return;
+        LP.setStatus($("gvStatus"), (err && err.message) || "Could not compute the tier.", "err");
+      }
+    };
+    $("gvBtn").addEventListener("click", () => run(false));
+    for (const id of ["gvSeed", "gvToken"]) {
+      $(id).addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => run(true), 250); });
+      $(id).addEventListener("keydown", (e) => { if (e.key === "Enter") { clearTimeout(timer); run(false); } });
+    }
   }
 
   // ------------------------------------------------------------------
@@ -315,6 +395,7 @@
 
     initUpload();
     initZip();
+    initGenesisVerify();
     initVerify();
     initCalc();
   }

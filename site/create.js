@@ -87,6 +87,7 @@
     try {
       price = LP.parseUnits(val("fPrice"));
       if (price <= 0n) errors.Price = "Must be above 0.";
+      else if (price < LP.MIN_PRICE) errors.Price = `Minimum is ${LP.MIN_PRICE_TEXT} ${LP.symbol}.`;
       else if (price > UI_MAX_PRICE) errors.Price = "That looks too high. Check the amount.";
     } catch (e) {
       errors.Price = val("fPrice") ? e.message : "Required.";

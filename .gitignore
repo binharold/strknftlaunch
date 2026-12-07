@@ -8,6 +8,8 @@ dev-tests/node_modules
 dev-tests/shots/
 # Secrets: NEVER commit keys or seed phrases
 .env
+.env.*
 *.key
+*.pem
 *accounts*.json
 snfoundry.toml

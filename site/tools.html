@@ -183,17 +183,29 @@
             <div class="choice">
               <label><input type="radio" name="zMode" value="folder" checked><div><b>Numbered images folder</b><span>Each token uses <code>&lt;images base URI&gt;N.&lt;ext&gt;</code> (e.g. <code>ipfs://CID/1.png</code>).</span></div></label>
               <label><input type="radio" name="zMode" value="single"><div><b>Single shared image (open edition / uniform artwork)</b><span>Every token points to the same image URI.</span></div></label>
-              <label><input type="radio" name="zMode" value="pq-genesis"><div><b>StarkQuanta Genesis (3,333 PQ Rarity Tiers)</b><span>Cryptographically shuffles <code>ML-DSA-44</code> (40%), <code>Falcon-512</code> (27%), <code>SLH-DSA-128s</code> (18%), <code>ML-DSA-87</code> (11%), and <code>Falcon-1024</code> (4%) across 3,333 tokens.</span></div></label>
+              <label><input type="radio" name="zMode" value="pq-genesis"><div><b>StarkQuanta Genesis (3,333 PQ Rarity Tiers)</b><span>Provably fair, seeded shuffle of <code>ML-DSA-44</code> (40%), <code>Falcon-512</code> (27%), <code>SLH-DSA-128s</code> (18%), <code>ML-DSA-87</code> (11%), and <code>Falcon-1024</code> (4%) across 3,333 tokens. Same seed, same result, in every browser.</span></div></label>
             </div>
           </div>
           <div class="field" id="zGenesisNote" hidden>
+            <div class="banner banner-warn" id="zGenesisWarn">
+              <span class="icon">!</span>
+              <div>
+                <b>Do not upload metadata before the mint ends</b>
+                <p>Before the mint, announce a future Starknet block number as the shuffle seed. After the sell-out, paste that block's hash below and build the reveal files. Until then, upload only <code>unrevealed.json</code> (its own download, below) and never put it in the same folder as <code>metadata/</code>.</p>
+              </div>
+            </div>
             <div class="banner banner-info">
               <span class="icon">i</span>
               <div>
                 <b>Expected image files in your IPFS folder</b>
-                <p>Upload a folder containing <code>ml-dsa-44.&lt;ext&gt;</code>, <code>falcon-512.&lt;ext&gt;</code>, <code>slh-dsa-128s.&lt;ext&gt;</code>, <code>ml-dsa-87.&lt;ext&gt;</code>, <code>falcon-1024.&lt;ext&gt;</code>, and <code>unrevealed.&lt;ext&gt;</code>, then paste its <code>ipfs://&lt;CID&gt;/</code> below.</p>
+                <p>Upload a folder containing <code>ml-dsa-44.&lt;ext&gt;</code>, <code>falcon-512.&lt;ext&gt;</code>, <code>slh-dsa-128s.&lt;ext&gt;</code>, <code>ml-dsa-87.&lt;ext&gt;</code>, <code>falcon-1024.&lt;ext&gt;</code>, and <code>unrevealed.&lt;ext&gt;</code>, then paste its <code>ipfs://&lt;CID&gt;/</code> below. The tier artwork can be public early: which token gets which tier stays unknown until the seed exists.</p>
               </div>
             </div>
+          </div>
+          <div class="field" id="zSeedBox" hidden>
+            <label for="zSeed">Shuffle seed: the announced Starknet block hash</label>
+            <input id="zSeed" type="text" placeholder="0x… hash of the block you announced before the mint" spellcheck="false" autocomplete="off">
+            <span class="hint">Leave empty only for a private test: a random seed is then generated and shown, but nobody could check it in advance.</span>
           </div>
           <div class="field-row" id="zImgBaseBox">
             <div class="field">
@@ -229,9 +241,30 @@
             <pre class="json-preview mono" id="zPreview"></pre>
             <p class="small muted">ZIP layout: <code>metadata/1</code>, <code>metadata/2</code>, … (no <code>.json</code>). Upload the extracted folder to Pinata or Filebase, then use its <code>ipfs://&lt;CID&gt;/</code> link in Launch or Reveal.</p>
             <button class="btn btn-primary btn-lg btn-block" id="zDownloadBtn" type="button">Download metadata.zip</button>
+            <button class="btn btn-ghost btn-block" id="zUnrevealedBtn" type="button" hidden>Download unrevealed.json only</button>
             <p class="status" id="zStatus" role="status"></p>
           </div>
         </aside>
+      </div>
+
+      <div class="panel" id="genesisVerifyPanel">
+        <h3>Verify a Genesis token</h3>
+        <p class="panel-sub">Check the StarkQuanta Genesis rarity math yourself. Enter the published seed (the announced Starknet block hash) and a token ID: the tier is recomputed in your browser with the same seeded SHA-256 shuffle the creator used. Nothing is downloaded or sent anywhere.</p>
+        <div class="field-row verify-inputs">
+          <div class="field">
+            <label for="gvSeed">Published seed</label>
+            <input id="gvSeed" type="text" placeholder="0x… block hash" spellcheck="false" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="gvToken">Token ID (1 – 3,333)</label>
+            <input id="gvToken" type="text" inputmode="numeric" value="1">
+          </div>
+        </div>
+        <div class="row-wrap">
+          <button class="btn btn-primary" id="gvBtn" type="button">Verify Token ID</button>
+        </div>
+        <p class="status" id="gvStatus" role="status"></p>
+        <dl class="kv" id="gvResult" hidden></dl>
       </div>
     </section>
 

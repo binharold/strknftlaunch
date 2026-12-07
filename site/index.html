@@ -151,11 +151,13 @@
         <div>
           <span class="eyebrow">Genesis drop</span>
           <h2>Post-Quantum Signatures</h2>
-          <p>The inaugural StarkQuanta collection: 3,333 cryptographic signature artifacts on Starknet, minting at 33 STRK across five NIST-aligned post-quantum rarity tiers with pre-reveal protection.</p>
+          <p>The inaugural StarkQuanta collection: 3,333 cryptographic signature artifacts on Starknet, minting at 33 STRK across five NIST-aligned post-quantum rarity tiers, revealed with a provably fair, seed-based shuffle.</p>
         </div>
         <div class="row-wrap">
-          <a class="btn btn-primary" href="create.html?name=StarkQuanta+Genesis&symbol=SQPQ&supply=3333&price=33&desc=3%2C333+post-quantum+cryptographic+signature+artifacts+on+Starknet.+ML-DSA-44%2C+Falcon-512%2C+SLH-DSA-128s%2C+ML-DSA-87%2C+and+Falcon-1024.">Launch Genesis Preset →</a>
-          <a class="btn btn-ghost" href="tools.html#zip">Build 3,333 Rarity Metadata</a>
+          <!-- Launching soon until config.js genesisCollection is set; then home.js shows "Mint Genesis →" linking to the official collection. -->
+          <span class="chip chip-upcoming" id="genesisState">Genesis Drop — Launching Soon</span>
+          <a class="btn btn-primary" id="genesisMintLink" hidden>Mint Genesis →</a>
+          <a class="btn btn-ghost" href="tools.html#zip">Verify PQ Rarity Math →</a>
         </div>
       </div>
 
@@ -164,7 +166,7 @@
           <span class="chip">3,333 Supply</span>
           <span class="chip">33 STRK</span>
           <span class="chip chip-verified">5 Rarity Tiers</span>
-          <span class="chip">Pre-Reveal Protected</span>
+          <span class="chip">Provably Fair Reveal</span>
         </div>
         <ul class="rarity-list" aria-label="Genesis rarity distribution">
           <li class="rarity-row tier-common">

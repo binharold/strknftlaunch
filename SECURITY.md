@@ -1,6 +1,6 @@
 # Security notes
 
-> **The contracts have not been audited.** They are covered by 105 Starknet Foundry tests and the site by 116 end-to-end checks, but tests are not an audit. Launch with that in mind.
+> **The contracts have not been audited.** They are covered by 105 Starknet Foundry tests and the site by 156 end-to-end checks, but tests are not an audit. Launch with that in mind.
 
 ## Reporting a problem
 
@@ -39,18 +39,24 @@ Please do **not** open a public issue for a vulnerability. Use GitHub's private 
   - and uses STRK as its payment token.
 - The approval is for the **exact amount** (`price × quantity`) and is sent in the same transaction as the mint. No unlimited allowances are ever requested.
 - Countdowns use the chain's own timestamp, not the visitor's clock.
+- The launch form and creator panel ask for a price of at least **0.1 STRK**. The contract only requires `> 0`, so a dust price (1 wei) would be a free mint in all but name with a 0 platform fee; collections that do this through a direct contract call can be removed from the site.
+- The royalty panel reads the live receiver and rate through ERC-2981 `royalty_info`, never a guess, and refuses receivers that could never spend royalties: `0x0`, the collection itself, the STRK token and the factory.
+- The owner first mint (#1) is one atomic multicall (unlock if needed → exact approval → `mint(1)` → restore the lock). It is a normal paid mint at the full price, and nobody can mint in between.
+- `_headers` serves every `.js` and `.css` file with `max-age=0, must-revalidate`, so a fixed script or a new `config.js` reaches every visitor right after a deploy (set Cloudflare's Browser Cache TTL to *Respect Existing Headers*).
 
 ## Known limitations
 
 - If a creator **lowers** the price between your approval and the mint landing, you pay the lower price, and the small difference stays approved to that collection. If a creator **raises** the price, your mint simply fails, because the approval is too small.
 - Anyone can launch a collection with any name or artwork. That is what the **Unverified** warning is for: only trust the **Verified** badge, and check the creator's official channels.
 - Profile images and token metadata live on IPFS or HTTPS. If the creator stops pinning them, they may stop loading. On-chain ownership is not affected.
+- Token IDs are minted in order (#1, #2, …). If reveal metadata exists before the mint ends, whoever sees it can target the rare IDs. For tiered drops, build the metadata only after the sell-out with a seed announced in advance (the StarkQuanta Genesis mode in Creator Studio does this; see DEPLOYMENT.md).
 
 ## Operational checklist
 
-- **Never commit private keys or seed phrases.** The `.gitignore` blocks `.env`, `*.key`, `*accounts*.json` and `snfoundry.toml`, but the real protection is not putting them in the repo folder at all.
+- **Never commit private keys or seed phrases.** The `.gitignore` blocks `.env`, `.env.*`, `*.key`, `*.pem`, `*accounts*.json` and `snfoundry.toml`, but the real protection is not putting them in the repo folder at all.
 - Deploy with a separate, low-balance `sncast` account. Pass your main wallet as `owner`; the deployer gets no rights.
 - Double-check the platform treasury address before setting it: fees go there from the very next mint on.
-- Keep unreleased artwork and metadata out of this public repository until reveal.
+- Keep unreleased artwork and metadata out of this public repository until reveal. Never upload reveal metadata to IPFS before the mint ends: pinned content is public and can be found.
+- Use a Pinata key limited to pinning, and revoke it after the uploads.
 - Only verify a collection after confirming the creator on their official channels.
 - Nobody from the platform will ever DM you or ask you to "validate" or "sync" your wallet: that is a scam.

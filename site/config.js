@@ -26,6 +26,10 @@ window.LPCONFIG = {
   // collections; hidden ones are skipped). Example: ["0x0123..."]
   featured: [],
 
+  // Official StarkQuanta Genesis collection. Leave "" until it is launched: the home page
+  // then shows "Launching Soon". Once set, it shows "Mint Genesis →" linking to it.
+  genesisCollection: "",
+
   // Public JSON-RPC endpoints, tried in order with automatic failover.
   // For launch day put a free endpoint from Alchemy / Infura / Chainstack FIRST
   // (restrict that key to your site's domain in the provider dashboard: it is public here).
@@ -46,6 +50,9 @@ window.LPCONFIG = {
   ipfsGateways: [
     "https://ipfs.io/ipfs/",
     "https://dweb.link/ipfs/",
+    // Fallbacks run by other operators, used when the two above are rate limited.
+    "https://gateway.pinata.cloud/ipfs/",
+    "https://ipfs.filebase.io/ipfs/",
   ],
 
   // Optional "View on marketplace" link in the token window.

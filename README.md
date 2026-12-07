@@ -10,11 +10,12 @@ Launch ERC-721 collections in minutes with no code and no approval queue — pai
 <p>
   <a href="https://starkquanta.com/"><img src="https://img.shields.io/badge/Live%20Site-starkquanta.com-ec796b?style=for-the-badge" alt="Live Site" /></a>
   <a href="https://github.com/binharold/strknftlaunch/actions/workflows/pages.yml"><img src="https://img.shields.io/github/actions/workflow/status/binharold/strknftlaunch/pages.yml?branch=main&label=GitHub%20Pages&style=for-the-badge&logo=github" alt="GitHub Pages Deploy" /></a>
-  <img src="https://img.shields.io/badge/Starknet-Cairo%202.18-ec796b?style=for-the-badge" alt="Starknet Cairo 2.18" />
+  <img src="https://img.shields.io/badge/Starknet-Cairo%202.22-ec796b?style=for-the-badge" alt="Starknet Cairo 2.22" />
   <img src="https://img.shields.io/badge/OpenZeppelin-4.0.1-38bdf8?style=for-the-badge" alt="OpenZeppelin Cairo 4.0.1" />
   <img src="https://img.shields.io/badge/Foundry%20Tests-105%20Passing-34d399?style=for-the-badge" alt="105 Foundry Tests" />
-  <img src="https://img.shields.io/badge/E2E%20Checks-116%20Passing-34d399?style=for-the-badge" alt="116 E2E Checks" />
+  <img src="https://img.shields.io/badge/E2E%20Checks-156%20Passing-34d399?style=for-the-badge" alt="156 E2E Checks" />
   <img src="https://img.shields.io/badge/Frontend-Zero%20Dependencies-0d1118?style=for-the-badge" alt="Zero Dependencies" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-0d1118?style=for-the-badge" alt="MIT License" /></a>
 </p>
 
 [Live Site](https://starkquanta.com/) · [Creator Guide](https://starkquanta.com/guide) · [Interface Previews](#interface-previews) · [On-Chain Guarantees](#on-chain-guarantees) · [Architecture](#protocol-architecture) · [Deployment Guide](DEPLOYMENT.md) · [Security Notes](SECURITY.md)
@@ -29,7 +30,20 @@ Launch ERC-721 collections in minutes with no code and no approval queue — pai
 - **Zero-Build Static App:** Pure semantic HTML, vanilla CSS, self-hosted fonts, and zero-dependency ES modules (`site/`), protected by a strict `Content-Security-Policy` with zero `innerHTML` usage and zero third-party scripts.
 - **Preview Mode vs. Live Mode:** Controlled solely via [`site/config.js`](site/config.js).
   - When `factoryAddress` is empty (`""`), the site automatically runs in **Preview Mode** so visitors can inspect the UI, walk through the 5-step collection launch wizard, and review the on-chain rules before contracts are deployed.
-  - Once you deploy [`LaunchpadFactory`](contracts/src/launchpad_factory.cairo) and paste its address into `site/config.js`, pushing to `main` automatically deploys the live dApp to Cloudflare Pages and GitHub Pages.
+  - Once you deploy [`LaunchpadFactory`](contracts/src/launchpad_factory.cairo) and paste its address into `site/config.js`, pushing to `main` deploys the GitHub Pages mirror, and Cloudflare Pages through [`cloudflare-pages.yml`](.github/workflows/cloudflare-pages.yml) (Direct Upload with a pinned Wrangler; needs the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets).
+
+### Starknet Mainnet deployment
+
+| Item | Value |
+| :--- | :--- |
+| `LaunchpadFactory` (live) | [`0x058e6dde28cae9d047125a3878001afeaf93d8cb72100afd6edd4433e2131f58`](https://voyager.online/contract/0x058e6dde28cae9d047125a3878001afeaf93d8cb72100afd6edd4433e2131f58) |
+| `LaunchCollection` class hash | [`0x02ace50032baaf712ad889031861b552b24068ec01dff9e581d3e368abcbbb29`](https://voyager.online/class/0x02ace50032baaf712ad889031861b552b24068ec01dff9e581d3e368abcbbb29) |
+| `LaunchpadFactory` class hash | [`0x03bea45a3ec95f065a0ff596ae9f35c6d5d0535b7bbd8ed3981aba6827fb15e2`](https://voyager.online/class/0x03bea45a3ec95f065a0ff596ae9f35c6d5d0535b7bbd8ed3981aba6827fb15e2) |
+| Payment token | STRK `0x04718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d` |
+| Platform fee | 5% (`500` bps, hard cap 10%) |
+| Toolchain | Scarb `2.22.0` (Sierra `1.10.0`), Starknet Foundry `0.65.0`, OpenZeppelin Cairo `4.0.1` |
+
+Both class hashes are reproducible: `scarb --release build` with Scarb 2.22.0 on this repository gives exactly these values, and the source is verified on Voyager.
 
 ---
 
@@ -52,11 +66,13 @@ Launch ERC-721 collections in minutes with no code and no approval queue — pai
 ### For Creators
 - **Permissionless Deployment:** Anyone can deploy an independent [`LaunchCollection`](contracts/src/launch_collection.cairo) owned solely by their wallet — no whitelist or manual review needed to go live.
 - **Built-in Creator Studio ([`tools.html`](site/tools.html) + [`ipfs-tools.js`](site/ipfs-tools.js)):** Client-side Pinata IPFS uploader (`sessionStorage`-scoped JWT), zero-API-key offline `metadata/1..N` PKZIP builder (no `.json` suffix), live reveal/URI verifier with `.json` extension trap detection, and STRK launch economics calculator.
+- **Provably Fair Genesis Reveal:** The StarkQuanta Genesis mode shuffles the 3,333 post-quantum rarity tiers with a deterministic SHA-256 counter-mode generator seeded by a pre-announced Starknet block hash (rejection sampling, no modulo bias), keeps `unrevealed.json` as a separate download so it never sits next to `metadata/`, and lets anyone recompute any token's tier with **Verify Token ID**.
 - **Smart Launch Wizard ([`create.html`](site/create.html)):** Auto-saved `sessionStorage` draft, inline Pinata image uploaders, live URI verification before deployment, and one-click deep links pre-filled straight from Creator Studio.
 - **Instant Revenue Settlement:** Every mint routes the creator share straight to the payout wallet in the same transaction; the contract never holds funds.
 - **On-Chain Collection Profile:** Store collection description, avatar, banner, website, X, and Discord metadata directly on-chain (`data:` URI JSON) without relying on a backend.
 - **Pre-Reveal & Irreversible Freeze:** Launch with shared placeholder metadata to prevent rarity sniping, verify & reveal with `ipfs://<CID>/` from [`manage.html`](site/manage.html) (plus one-click mint link copy), and permanently lock metadata via `freeze_metadata`.
-- **Live Controls:** Pause/resume sales, schedule a launch timestamp, adjust mint price (`> 0`), update wallet limits, change payout address/royalty (`<= 10%`), or reduce max supply.
+- **Live Controls:** Pause/resume sales, schedule a launch timestamp, adjust mint price (`> 0` on-chain; the site asks for at least `0.1 STRK`), update wallet limits, change payout address/royalty (`<= 10%`, read back via ERC-2981 `royalty_info`, unusable receivers refused), or reduce max supply.
+- **Owner First Mint (#1):** One atomic multicall that unlocks the sale if needed, buys token #1 at the full price with an exact approval, and restores the previous pause/start lock, so nobody can mint in between.
 
 ### For Collectors
 - **Discovery, Search & Sorting:** Filter drops by status (`All` / `Live` / `Upcoming` / `Sold out`), toggle *Verified only*, search by name or `0x` address, and sort by newest, price (`Low → High` / `High → Low`), or most minted.
@@ -116,8 +132,8 @@ flowchart LR
 | [`index.html`](site/index.html) | Explore collections (`All` / `Live` / `Upcoming` / `Sold out`, *Verified only* toggle, search by name or `0x` address, sort by newest/price/mints), featured spotlight, protocol telemetry, rules, and FAQ |
 | [`collection.html`](site/collection.html) | Collection profile, Share & Voyager quick actions, live chain countdown, `Max` quantity picker, Sepolia faucet helper, live split bar, `approve + mint` multicall, and NFT gallery (`All` / `Mine` + Prev/Next modal) |
 | [`create.html`](site/create.html) | 5-step launch wizard with auto-saved draft, inline Pinata IPFS uploaders, live URI verification, query-param pre-fill, live card & payout preview, and on-chain profile encoding |
-| [`tools.html`](site/tools.html) | Creator Studio ([`ipfs-tools.js`](site/ipfs-tools.js)): client-side Pinata IPFS uploader, offline extensionless `metadata/1..N` PKZIP builder, live reveal URI verifier (catches `.json` traps), and STRK economics calculator |
-| [`manage.html`](site/manage.html) | Creator control panel: copy mint link, pause/resume, schedule start, update price/wallet limits, reduce max supply, update payout/royalty, live-verify reveal URIs & freeze metadata, edit profile |
+| [`tools.html`](site/tools.html) | Creator Studio ([`ipfs-tools.js`](site/ipfs-tools.js)): client-side Pinata IPFS uploader, offline extensionless `metadata/1..N` PKZIP builder, seeded provably fair Genesis shuffle with **Verify Token ID**, live reveal URI verifier (catches `.json` traps), and STRK economics calculator |
+| [`manage.html`](site/manage.html) | Creator control panel: copy mint link, pause/resume, schedule start, atomic owner first mint (#1), update price/wallet limits, reduce max supply, update payout/royalty, live-verify reveal URIs & freeze metadata, edit profile |
 | [`platform.html`](site/platform.html) | Platform owner dashboard: adjust fee for future collections, set platform treasury, toggle launch pause, verify or hide collections |
 | [`404.html`](site/404.html) + SEO/PWA | Custom 404 fallback page paired with [`robots.txt`](site/robots.txt), [`sitemap.xml`](site/sitemap.xml), and [`manifest.webmanifest`](site/manifest.webmanifest) |
 
@@ -142,7 +158,7 @@ python3 -m http.server -d site 8080
 Then open `http://localhost:8080`.
 
 ### 2. Smart Contracts (Scarb + Starknet Foundry)
-Requires [Scarb](https://docs.swmansion.com/scarb) `2.18.0` and [Starknet Foundry](https://foundry-rs.github.io/starknet-foundry) `0.64.0`:
+Requires [Scarb](https://docs.swmansion.com/scarb) `2.22.0` (Sierra `1.10.0`) and [Starknet Foundry](https://foundry-rs.github.io/starknet-foundry) `0.65.0`, pinned in [`contracts/.tool-versions`](contracts/.tool-versions):
 
 ```bash
 cd contracts
@@ -170,7 +186,7 @@ cd dev-tests && npm install && npx playwright install chromium && node site-test
 ## Repository Structure
 
 ```text
-contracts/                  Cairo 2.18 contracts (Scarb package "strknftlaunch")
+contracts/                  Cairo 2.22 contracts (Scarb package "strknftlaunch")
   src/launchpad_factory.cairo
   src/launch_collection.cairo
   src/mocks.cairo           MockSTRK for Foundry tests only
@@ -184,12 +200,14 @@ site/                       Static frontend published directly to GitHub Pages
   assets/                   Self-hosted WOFF2 fonts, favicon, grain & OG cover
 dev-tests/                  Playwright + starknet.js end-to-end test suite
 previews/                   Hero banner and UI screenshots
-.github/workflows/pages.yml Automated GitHub Pages deployment workflow
+.github/workflows/          pages.yml (GitHub Pages mirror) and cloudflare-pages.yml (starkquanta.com)
+LICENSE                     MIT
 ```
 
 ---
 
 ## Credits
 
+- **License:** [MIT](LICENSE)
 - **Smart Contracts:** OpenZeppelin Contracts for Cairo `4.0.1`
 - **Typography:** Space Grotesk, Plus Jakarta Sans, and JetBrains Mono (SIL Open Font License 1.1, self-hosted in `site/assets/fonts`)

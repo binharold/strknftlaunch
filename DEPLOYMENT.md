@@ -27,13 +27,13 @@ Your main wallet's private key never goes into the terminal, a file or this repo
 
 ## 1. Install and build
 
-Required versions: **Scarb 2.18.0** and **Starknet Foundry 0.64.0** (`snforge` + `sncast`).
+Required versions: **Scarb 2.22.0** (Cairo 2.22.0, Sierra 1.10.0) and **Starknet Foundry 0.65.0** (`snforge` + `sncast`). This is the toolchain that declared the live mainnet classes, so it is the one that reproduces their class hashes.
 - Install guides: https://docs.swmansion.com/scarb and https://foundry-rs.github.io/starknet-foundry
 - If you use asdf, `contracts/.tool-versions` pins both versions.
 
 ```bash
-scarb --version      # scarb 2.18.0
-sncast --version     # sncast 0.64.0
+scarb --version      # scarb 2.22.0 / sierra: 1.10.0
+sncast --version     # sncast 0.65.0
 ```
 
 ```bash
@@ -67,14 +67,14 @@ sncast --account deployer declare --network sepolia --contract-name LaunchCollec
 sncast --account deployer declare --network sepolia --contract-name LaunchpadFactory
 ```
 
-Write down both `class_hash` values. Built with Scarb 2.18.0 (release profile) they should be:
+Write down both `class_hash` values. Built with Scarb 2.22.0 (release profile) they are exactly the verified mainnet classes:
 
 | Contract | Class hash |
 |---|---|
-| `LaunchCollection` | `0xf1ef0eabfd873912442fffb0b961fbc47996a71b555890cd78d6c477b622d2` |
-| `LaunchpadFactory` | `0x3bba9367fbbe7baf924b8391e291a6445913cfb3c17ed2cf6a085782b5dc7a4` |
+| `LaunchCollection` | `0x02ace50032baaf712ad889031861b552b24068ec01dff9e581d3e368abcbbb29` |
+| `LaunchpadFactory` | `0x03bea45a3ec95f065a0ff596ae9f35c6d5d0535b7bbd8ed3981aba6827fb15e2` |
 
-A different compiler version gives different hashes. That is fine; always use the hash `sncast` printed.
+A different compiler version gives different hashes (Scarb 2.18.0, for example, gives other values). Always use the hash `sncast` printed.
 
 If `sncast` says the class is already declared, the same code is already on-chain. Just use that hash.
 
@@ -137,11 +137,12 @@ Netlify and Vercel also work: deploy the `site/` folder as is. Security headers 
 Cloudflare Pages reads `site/_headers`, so the full security headers (including `frame-ancestors 'none'`) apply there, which GitHub Pages cannot do.
 
 1. Buy the domain in **Cloudflare → Domain Registration → Register Domains** and turn on auto-renew.
-2. **Workers & Pages → Create → Pages → Connect to Git**, pick this repository.
-3. Build settings: framework preset **None**, build command **empty**, build output directory **`site`**. Deploy.
-4. In the new project: **Custom domains → Set up a custom domain** → `starkquanta.com`, then add `www.starkquanta.com` too. Cloudflare creates the DNS records itself because the domain is in the same account.
-5. The site already uses `https://starkquanta.com` for canonical links, social previews (`og:` / `twitter:` tags), `site/sitemap.xml`, `site/robots.txt` and `siteUrl` in `site/config.js`. If you ever move to another domain, change it in those places.
-6. If you put a domain-restricted RPC key in `site/config.js`, allow `starkquanta.com` in the provider's dashboard.
+2. The Pages project `starkquanta` uses **Direct Upload**: `.github/workflows/cloudflare-pages.yml` publishes `./site` with a pinned Wrangler (`wrangler@4.171.1`) on every push to `main` that touches `site/`. Add two repository secrets under **Settings → Secrets and variables → Actions**: `CLOUDFLARE_API_TOKEN` (a token limited to *Cloudflare Pages: Edit*) and `CLOUDFLARE_ACCOUNT_ID`. Without them the workflow only prints a notice.
+3. No build step: the folder `site/` is uploaded as is.
+4. In the project: **Custom domains → Set up a custom domain** → `starkquanta.com`, then add `www.starkquanta.com` too. Cloudflare creates the DNS records itself because the domain is in the same account.
+5. **Caching → Configuration → Browser Cache TTL → Respect Existing Headers.** `site/_headers` serves every `.js` and `.css` file (including `config.js`) with `max-age=0, must-revalidate`, but a zone-level Browser Cache TTL overrides lower values. Left at 4 hours, a new `config.js` (featured collection, RPC list) would reach returning visitors up to 4 hours late.
+6. The site already uses `https://starkquanta.com` for canonical links, social previews (`og:` / `twitter:` tags), `site/sitemap.xml`, `site/robots.txt` and `siteUrl` in `site/config.js`. If you ever move to another domain, change it in those places.
+7. If you put a domain-restricted RPC key in `site/config.js`, allow `starkquanta.com` in the provider's dashboard.
 
 GitHub Pages keeps serving a mirror at the old address. Its canonical tags point to starkquanta.com, so search engines index only the main domain. `site/_headers` also marks the `*.pages.dev` copies `noindex`.
 
@@ -168,6 +169,18 @@ Use two wallets on Sepolia: **A** = your main wallet, **B** = a second test wall
 8. **Fee change.** Change the platform fee to 6%, launch a second collection, and check it shows 6% while the first one still shows 5%. Set the fee back to 5%.
 
 ## 8. Mainnet
+
+**Live deployment** (Starknet Mainnet, declared with Scarb 2.22.0, source verified on Voyager):
+
+| Item | Value |
+|---|---|
+| `LaunchpadFactory` address | `0x058e6dde28cae9d047125a3878001afeaf93d8cb72100afd6edd4433e2131f58` |
+| `LaunchCollection` class hash | `0x02ace50032baaf712ad889031861b552b24068ec01dff9e581d3e368abcbbb29` |
+| `LaunchpadFactory` class hash | `0x03bea45a3ec95f065a0ff596ae9f35c6d5d0535b7bbd8ed3981aba6827fb15e2` |
+| Payment token | STRK `0x04718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d` |
+| Platform fee | `500` bps (5%) |
+
+The steps below are how it was done, kept for a future redeploy.
 
 1. Create a **new** deployer account for mainnet (`--network mainnet --name deployer-main`), fund it with a few STRK for gas, and deploy it.
 2. Repeat steps 3 and 4 with `--network mainnet` and `--account deployer-main`.
@@ -200,6 +213,35 @@ Use two wallets on Sepolia: **A** = your main wallet, **B** = a second test wall
 4. To reveal later, upload the metadata folder to IPFS. Files are named `1`, `2`, … `512` with no extension. Then use **Reveal** in `manage.html` with `ipfs://<folder CID>/`.
 
 Keep the reveal images and metadata **out of this public repository** until reveal, or the rare pieces can be sniped.
+
+### Launching StarkQuanta Genesis (provably fair)
+
+Genesis has 3,333 tokens in five tiers (1,333 ML-DSA-44, 900 Falcon-512, 600 SLH-DSA-128s, 367 ML-DSA-87, 133 Falcon-1024) at 33 STRK. Token IDs are minted in order, so anyone who saw the tier list before the end of the mint could pick the rare ones. The rule is simple: **no reveal metadata exists until the mint is over**, and the shuffle is seeded by something nobody controls.
+
+**Before the mint**
+
+1. Upload the five tier images and `unrevealed.<ext>` as one images folder (the tier art may be public; which token gets which tier is still unknown).
+2. In **Creator Studio → Metadata ZIP**, choose *StarkQuanta Genesis*, paste the images folder URI and click **Download unrevealed.json only**. Upload that file **on its own** and keep its `ipfs://` link.
+3. Announce publicly: *"The Genesis shuffle seed is the hash of Starknet block N"*, with N a block that will exist only after the planned sell-out.
+4. Launch in `create.html`: name `StarkQuanta Genesis`, price `33`, supply `3333`, metadata **Hidden until reveal** with the `unrevealed.json` link, start **Later**.
+5. In `platform.html`, verify the collection. Put its address in `genesisCollection` (home page button) and `featured` in `site/config.js`, then push.
+6. In `manage.html`, use **Mint #1 (Owner first mint)**: one transaction opens the lock, buys token #1 at 33 STRK and locks it again. Then set the public start time.
+
+**After the sell-out**
+
+1. When block N exists, copy its hash from Voyager.
+2. In **Metadata ZIP**, paste the hash as the seed and download `starkquanta-genesis-metadata.zip`. Note the seed and the fingerprint shown.
+3. Upload the extracted `metadata` folder, test it with the Reveal Verifier, then **Reveal** in `manage.html` with `ipfs://<folder CID>/`.
+4. Publish the seed and the fingerprint. Anyone can check any token in **Verify a Genesis token**.
+5. Once everything is right, **Freeze** the metadata.
+
+**The shuffle, exactly** (implemented in `site/ipfs-tools.js`, reproducible in any language):
+
+- A seed of the form `0x…` is normalized to lowercase `0x` + 64 hex digits; any other seed text is used as typed (trimmed).
+- `key = SHA-256(UTF-8("starkquanta-genesis-v1:" + seed))`; `block[n] = SHA-256(key || uint32_be(n))` for n = 0, 1, 2, …; each block gives eight big-endian uint32 draws, used in order.
+- `randomInt(m)`: take the next draw x until `x < floor(2^32 / m) * m`, return `x mod m`.
+- Deck in tier order (1,333 ML-DSA-44, 900 Falcon-512, 600 SLH-DSA-128s, 367 ML-DSA-87, 133 Falcon-1024). Fisher–Yates: for i = 3332 down to 1, `j = randomInt(i + 1)`, swap `deck[i]` and `deck[j]`. Token #t gets `deck[t − 1]`.
+- Fingerprint: `SHA-256` of the 3,333 tier slugs (`ml-dsa-44`, …) joined with `\n`, in token order.
 
 ## Upgrades
 

@@ -297,9 +297,20 @@
   // ------------------------------------------------------------------
   // Init
   // ------------------------------------------------------------------
+  /** Genesis showcase: "Launching soon" until config.js names the official collection. */
+  function paintGenesis() {
+    const link = $("genesisMintLink");
+    const raw = LP.C.genesisCollection;
+    if (!link || !raw || !LP.isAddress(raw)) return;
+    link.href = "collection.html?c=" + LP.addr64(raw);
+    link.hidden = false;
+    if ($("genesisState")) $("genesisState").hidden = true;
+  }
+
   function init() {
     LP.initChrome();
     if (!$("grid")) return;
+    paintGenesis();
     document.querySelectorAll(".tab[data-filter]").forEach((b) => b.addEventListener("click", () => {
       home.filter = b.dataset.filter;
       home.shown = PAGE;

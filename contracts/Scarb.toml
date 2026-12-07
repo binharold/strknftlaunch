@@ -4,7 +4,8 @@ version = "1.0.0"
 edition = "2024_07"
 license = "MIT"
 
-# Built for Scarb 2.18.0 + Starknet Foundry 0.64.0.
+# Built for Scarb 2.22.0 (Sierra 1.10.0) + Starknet Foundry 0.65.0: the exact toolchain
+# that produced the verified mainnet class hashes (see DEPLOYMENT.md).
 # Installation: https://docs.swmansion.com/scarb  and  https://foundry-rs.github.io/starknet-foundry
 
 [dependencies]
@@ -15,7 +16,7 @@ openzeppelin_introspection = "4.0.1"
 openzeppelin_token = "4.0.1"
 
 [dev-dependencies]
-snforge_std = "0.64.0"
+snforge_std = "0.65.0"
 assert_macros = "2.18.0"
 
 [[target.starknet-contract]]

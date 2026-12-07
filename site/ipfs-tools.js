@@ -172,26 +172,139 @@
     Object.freeze({ tier: "Mythic", name: "Falcon-1024", slug: "falcon-1024", count: 133, share: "4%", nist: "FN-DSA", level: "NIST Level 5 (256-bit)", family: "NTRU Lattice" }),
   ]);
 
-  function secureRandomInt(maxExclusive) {
-    const arr = new Uint32Array(1);
-    const limit = Math.floor(0x100000000 / maxExclusive) * maxExclusive;
-    while (true) {
-      crypto.getRandomValues(arr);
-      if (arr[0] < limit) return arr[0] % maxExclusive;
+  const GENESIS_SUPPLY = 3333;
+
+  // ------------------------------------------------------------------
+  // Provably fair Genesis shuffle (deterministic, seeded)
+  //
+  // Anyone can recompute the result from the public seed:
+  //   key      = SHA-256( UTF-8("starkquanta-genesis-v1:" + seed) )
+  //   block[n] = SHA-256( key || uint32_be(n) ),  n = 0, 1, 2, …
+  //   Each 32-byte block yields eight big-endian uint32 draws, used in order.
+  //   randomInt(m): draw x until x < floor(2^32 / m) * m, return x mod m (no modulo bias).
+  //   deck = 1,333 × ML-DSA-44, 900 × Falcon-512, 600 × SLH-DSA-128s, 367 × ML-DSA-87, 133 × Falcon-1024
+  //   Fisher–Yates: for i = 3332 down to 1: j = randomInt(i + 1); swap deck[i], deck[j]
+  //   Token #t gets deck[t − 1].
+  // A Starknet block hash (0x…) is normalized to lowercase 0x + 64 hex digits first, so
+  // "0x0ABC" and "0xabc" give the same result. Any other seed text is used as typed (trimmed).
+  // ------------------------------------------------------------------
+  const SEED_DOMAIN = "starkquanta-genesis-v1:";
+
+  function normalizeGenesisSeed(input) {
+    const s = String(input == null ? "" : input).trim();
+    if (!s) return { ok: false, empty: true, error: "Enter the announced Starknet block hash." };
+    if (/^0x/i.test(s)) {
+      const h = s.slice(2).toLowerCase().replace(/^0+(?=.)/, "");
+      if (!/^[0-9a-f]{1,64}$/.test(h)) return { ok: false, error: "A block hash is 0x followed by up to 64 hex digits." };
+      return { ok: true, seed: "0x" + h.padStart(64, "0"), kind: "block-hash" };
     }
+    if (s.length > 200) return { ok: false, error: "Seed text is too long (200 characters max)." };
+    return { ok: true, seed: s, kind: "text" };
   }
 
-  function generateGenesisMetadataFiles(opts = {}) {
-    const enc = new TextEncoder();
+  function randomGenesisSeed() {
+    const b = new Uint8Array(32);
+    crypto.getRandomValues(b);
+    return "0x" + Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+  }
+
+  async function sha256(bytes) {
+    return new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  }
+
+  /** Deterministic uint32 stream: SHA-256 in counter mode over the seed key. */
+  async function seededRng(seed) {
+    const key = await sha256(new TextEncoder().encode(SEED_DOMAIN + seed));
+    const input = new Uint8Array(key.length + 4);
+    input.set(key, 0);
+    const view = new DataView(input.buffer);
+    let counter = 0;
+    let block = null;
+    let pos = 8;
+    const next32 = async () => {
+      if (pos >= 8) {
+        if (counter > 0xffffffff) throw new Error("Seed stream exhausted.");
+        view.setUint32(key.length, counter++, false);
+        const out = await sha256(input);
+        block = new DataView(out.buffer);
+        pos = 0;
+      }
+      return block.getUint32(4 * pos++, false);
+    };
+    return async (maxExclusive) => {
+      const limit = Math.floor(0x100000000 / maxExclusive) * maxExclusive;
+      for (;;) {
+        const x = await next32();
+        if (x < limit) return x % maxExclusive;
+      }
+    };
+  }
+
+  const shuffleCache = new Map();
+
+  /** Seeded Fisher–Yates over the 3,333 tier deck. Returns tiers in token order (index 0 = token #1). */
+  async function genesisShuffle(seedInput) {
+    const norm = normalizeGenesisSeed(seedInput);
+    if (!norm.ok) throw new Error(norm.error);
+    if (shuffleCache.has(norm.seed)) return shuffleCache.get(norm.seed);
+    const deck = [];
+    for (const t of PQ_GENESIS_TIERS) {
+      for (let k = 0; k < t.count; k++) deck.push(t);
+    }
+    const randomInt = await seededRng(norm.seed);
+    for (let i = deck.length - 1; i > 0; i--) {
+      const j = await randomInt(i + 1);
+      const tmp = deck[i];
+      deck[i] = deck[j];
+      deck[j] = tmp;
+    }
+    const fp = await sha256(new TextEncoder().encode(deck.map((t) => t.slug).join("\n")));
+    const result = Object.freeze({
+      seed: norm.seed,
+      kind: norm.kind,
+      tiers: Object.freeze(deck),
+      fingerprint: "0x" + Array.from(fp, (x) => x.toString(16).padStart(2, "0")).join(""),
+    });
+    if (shuffleCache.size > 8) shuffleCache.clear();
+    shuffleCache.set(norm.seed, result);
+    return result;
+  }
+
+  /** Tier of one token for a seed: { tokenId, tier, seed, fingerprint }. */
+  async function genesisTierOf(seedInput, tokenId) {
+    const id = Number(tokenId);
+    if (!Number.isInteger(id) || id < 1 || id > GENESIS_SUPPLY) throw new Error(`Token ID must be a whole number from 1 to ${GENESIS_SUPPLY.toLocaleString("en-US")}.`);
+    const s = await genesisShuffle(seedInput);
+    return { tokenId: id, tier: s.tiers[id - 1], seed: s.seed, fingerprint: s.fingerprint };
+  }
+
+  function genesisImageBase(opts) {
     const rawBase = String(opts.imagesBaseUri || "").trim();
     const imagesBase = rawBase && !rawBase.endsWith("/") ? rawBase + "/" : rawBase;
     const ext = String(opts.imageExt === undefined ? "png" : opts.imageExt).replace(/^\./, "").trim();
-    const dotExt = ext ? "." + ext : "";
+    return { imagesBase, dotExt: ext ? "." + ext : "" };
+  }
+
+  /** The pre-reveal placeholder, as its own file. Upload it on its own, never next to metadata/. */
+  function genesisUnrevealedFile(opts = {}) {
+    const { imagesBase, dotExt } = genesisImageBase(opts);
+    const unrev = {
+      name: "StarkQuanta Genesis (Unrevealed)",
+      description: "Sealed quantum superposition artifact awaiting reveal on Starknet.",
+      image: `${imagesBase}unrevealed${dotExt}`,
+    };
+    const jsonString = JSON.stringify(unrev, null, 2);
+    return { name: "unrevealed.json", rawName: "unrevealed.json", jsonString, data: new TextEncoder().encode(jsonString) };
+  }
+
+  function genesisEntryBuilder(opts) {
+    const enc = new TextEncoder();
+    const { imagesBase, dotExt } = genesisImageBase(opts);
     const description = String(opts.description || "").trim()
       || "StarkQuanta Genesis — 3,333 post-quantum cryptographic signature artifacts on Starknet.";
     const extraAttrs = Array.isArray(opts.attributes) ? opts.attributes : parseAttributesText(opts.attributes);
 
-    const buildEntry = (i, t, isSample) => {
+    return (i, t, isSample) => {
       const meta = {
         name: `${t.name} #${i}`,
         description,
@@ -215,31 +328,23 @@
         data: isSample ? new Uint8Array(0) : enc.encode(jsonString),
       };
     };
+  }
 
-    if (opts.previewOnly) {
-      return [buildEntry(1, PQ_GENESIS_TIERS[4], true)];
-    }
+  /** Sample token JSON for the live preview (no shuffle). */
+  function genesisPreviewEntry(opts = {}) {
+    return genesisEntryBuilder(opts)(1, PQ_GENESIS_TIERS[4], true);
+  }
 
-    const deck = [];
-    for (const t of PQ_GENESIS_TIERS) {
-      for (let k = 0; k < t.count; k++) deck.push(t);
-    }
-    for (let i = deck.length - 1; i > 0; i--) {
-      const j = secureRandomInt(i + 1);
-      const tmp = deck[i];
-      deck[i] = deck[j];
-      deck[j] = tmp;
-    }
-
-    const out = deck.map((t, idx) => buildEntry(idx + 1, t, false));
-    const unrev = {
-      name: "StarkQuanta Genesis (Unrevealed)",
-      description: "Sealed quantum superposition artifact awaiting reveal on Starknet.",
-      image: `${imagesBase}unrevealed${dotExt}`,
-    };
-    const unrevStr = JSON.stringify(unrev, null, 2);
-    out.push({ name: "unrevealed.json", rawName: "unrevealed.json", jsonString: unrevStr, data: enc.encode(unrevStr) });
-    return out;
+  /**
+   * Reveal metadata for all 3,333 tokens: metadata/1 … metadata/3333 only.
+   * The placeholder is deliberately NOT included (see genesisUnrevealedFile).
+   * Returns { files, seed, kind, fingerprint }.
+   */
+  async function generateGenesisMetadataFiles(opts = {}) {
+    const s = await genesisShuffle(opts.seed);
+    const build = genesisEntryBuilder(opts);
+    const files = s.tiers.map((t, idx) => build(idx + 1, t, false));
+    return { files, seed: s.seed, kind: s.kind, fingerprint: s.fingerprint };
   }
 
   // ------------------------------------------------------------------
@@ -428,7 +533,14 @@
     downloadBlob,
     parseAttributesText,
     PQ_GENESIS_TIERS,
+    GENESIS_SUPPLY,
     generateMetadataFiles,
+    normalizeGenesisSeed,
+    randomGenesisSeed,
+    genesisShuffle,
+    genesisTierOf,
+    genesisPreviewEntry,
+    genesisUnrevealedFile,
     generateGenesisMetadataFiles,
     getPinataJwt,
     setPinataJwt,

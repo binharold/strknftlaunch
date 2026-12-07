@@ -68,12 +68,15 @@
     const res = await LP.rpcMany("starknet_call", [
       LP.callReq(address, LP.SEL.unrevealed_uri),
       LP.callReq(address, LP.SEL.base_uri),
-      LP.callReq(address, LP.SEL.default_royalty),
+      // ERC-2981: royalty for a 10,000 sale price is exactly the rate in basis points.
+      LP.callReq(address, LP.SEL.royalty_info, ["0x1", "0x0", "0x2710", "0x0"]),
     ]);
     Object.assign(st, { info: d.info, name: d.name, contractUri: d.contractUri });
     st.hiddenUri = res[0] && res[0].result ? LP.decodeByteArray(res[0].result) || "" : "";
     st.baseUri = res[1] && res[1].result ? LP.decodeByteArray(res[1].result) || "" : "";
-    if (res[2] && res[2].result) st.royalty = { receiver: LP.addr64(res[2].result[0]), bps: LP.num(res[2].result[1]) };
+    st.royalty = res[2] && res[2].result && res[2].result.length >= 2
+      ? { receiver: LP.addr64(res[2].result[0]), bps: LP.num(res[2].result[1]) }
+      : null;
     st.profile = LP.parseCollectionMeta(await LP.fetchJson(st.contractUri));
   }
 
@@ -86,7 +89,9 @@
     $("supplyInput").value = "";
     $("supplyInput").placeholder = `${i.minted} – ${i.supply - 1n}`;
     $("treasuryInput").value = i.treasury;
-    $("royaltyAddr").value = st.royalty ? st.royalty.receiver : i.treasury;
+    // Never prefill a guess: if the current receiver could not be read, the owner types it.
+    $("royaltyAddr").value = st.royalty ? st.royalty.receiver : "";
+    $("royaltyAddr").placeholder = st.royalty ? "" : "0x… current receiver could not be read, enter it";
     $("royaltyPct").value = String((st.royalty ? st.royalty.bps : i.royaltyBps) / 100);
     $("hiddenInput").value = st.hiddenUri;
     $("revealInput").value = st.baseUri;
@@ -136,7 +141,11 @@
       if (n.id === "testHiddenManageBtn" || n.id === "testRevealManageBtn") return;
       n.disabled = !owner;
     });
+    $("firstMintBox").hidden = !owner;
     if (owner) {
+      const first = firstMintBlocker();
+      $("firstMintBtn").disabled = !!first;
+      $("firstMintHint").textContent = first || "One transaction: opens the sale if it is locked, buys token #1 at the full price, then locks it again. Nobody can mint in between.";
       for (const id of ["hiddenInput", "hiddenBtn", "revealInput", "revealBtn"]) $(id).disabled = frozen;
       for (const id of ["freezeInput", "freezeBtn"]) $(id).disabled = frozen || !i.revealed;
       $("supplyBtn").disabled = i.supply <= i.minted;
@@ -175,6 +184,49 @@
     return LP.utf8Len(u) <= LP.LIMITS.maxUri;
   }
 
+  /** Royalty sent to these addresses could never be spent: refuse them. */
+  function royaltyReceiverProblem(a) {
+    if (/^0x0*$/i.test(a)) return "Royalty receiver cannot be 0x0.";
+    if (!LP.isAddress(a)) return "Royalty receiver: not a valid address.";
+    if (LP.sameAddr(a, address)) return "Royalty receiver cannot be the collection contract itself.";
+    if (LP.sameAddr(a, LP.paymentToken)) return `Royalty receiver cannot be the ${LP.symbol} token contract.`;
+    if (LP.sameAddr(a, LP.factory)) return "Royalty receiver cannot be the launchpad factory.";
+    return "";
+  }
+
+  // ------------------------------------------------------------------
+  // Owner first mint: one atomic multicall that takes token #1 at the full price.
+  // ------------------------------------------------------------------
+  /** Why the first mint is not possible right now ("" = possible). */
+  function firstMintBlocker() {
+    const i = st.info;
+    if (!i) return "Loading…";
+    if (i.minted > 0n) return "Token #1 is already minted, so this is no longer available.";
+    if (i.supply < 1n) return "Max supply is 0.";
+    if (!LP.tokenOk(i)) return `This collection does not use the official ${LP.symbol} token.`;
+    if (st.entry && st.entry.hidden) return "This collection was removed by the platform.";
+    return "";
+  }
+
+  /** The calls, in order. Locks that are open already are left alone. */
+  function firstMintPlan() {
+    const i = st.info;
+    const steps = [];
+    const calls = [];
+    const wasPaused = !i.saleActive;
+    // A start time in the future, or within the last few minutes (the chain clock may lag), is reopened then restored.
+    const reopenStart = i.mintStart > 0 && i.mintStart > LP.chainNow(i) - 300;
+    if (wasPaused) { calls.push(...callOf("set_sale_active", ["0x1"])); steps.push("resume sale"); }
+    if (reopenStart) { calls.push(...callOf("set_mint_start", ["0x0"])); steps.push("open mint start"); }
+    calls.push({ contract_address: LP.paymentToken, entry_point: "approve", calldata: [address, ...LP.u256Calldata(i.price)] });
+    steps.push(`approve exactly ${LP.fmtToken(i.price)}`);
+    calls.push(...callOf("mint", ["0x1"]));
+    steps.push("mint(1) → token #1");
+    if (reopenStart) { calls.push(...callOf("set_mint_start", [LP.toHex(i.mintStart)])); steps.push(`restore start (${LP.fmtDate(i.mintStart)})`); }
+    if (wasPaused) { calls.push(...callOf("set_sale_active", ["0x0"])); steps.push("pause sale again"); }
+    return { calls, steps, locked: wasPaused || reopenStart };
+  }
+
   function bindActions() {
     if ($("copyMintLink")) {
       $("copyMintLink").addEventListener("click", async () => {
@@ -209,11 +261,31 @@
       act("saleStatus", "Change the mint start?", [["New start", LP.fmtDate(ts)]], callOf("set_mint_start", [LP.toHex(ts)]));
     });
     $("startNowBtn").addEventListener("click", () => act("saleStatus", "Open minting now?", [["Mint start", "Immediately"]], callOf("set_mint_start", ["0x0"])));
+    $("firstMintBtn").addEventListener("click", () => {
+      const blocker = firstMintBlocker();
+      if (blocker) return fail("saleStatus", blocker);
+      const i = st.info;
+      const plan = firstMintPlan();
+      const fee = (i.price * BigInt(i.feeBps)) / 10000n;
+      act("saleStatus", "Mint #1 as the owner?", [
+        ["Collection", st.name],
+        ["You pay", `${LP.fmtToken(i.price)} (normal paid mint, exact approval for 1 NFT)`],
+        ["Split", `${LP.fmtToken(fee)} platform fee · ${LP.fmtToken(i.price - fee)} to the payout wallet`],
+        ["You receive", "Token #1"],
+        ["Steps in one transaction", plan.steps.join(" → ")],
+      ], plan.calls, {
+        note: plan.locked
+          ? "One atomic transaction: it unlocks the sale, mints token #1 to your wallet at the full price and locks the sale again. Nobody can mint in between, and if any step fails nothing happens."
+          : "The sale is already open, so this is a normal paid mint of token #1 to your wallet, in one transaction.",
+        okText: "Mint #1",
+      });
+    });
 
     $("priceBtn").addEventListener("click", () => {
       let p;
       try { p = LP.parseUnits(val("priceInput")); } catch (e) { return fail("priceStatus", e.message); }
       if (p <= 0n) return fail("priceStatus", "The price cannot be 0: free mints are not possible.");
+      if (p < LP.MIN_PRICE) return fail("priceStatus", `The price cannot be below ${LP.MIN_PRICE_TEXT} ${LP.symbol}.`);
       const fee = (p * BigInt(st.info.feeBps)) / 10000n;
       act("priceStatus", "Change the price?", [["Old price", LP.fmtToken(st.info.price)], ["New price", LP.fmtToken(p)], ["You receive per mint", LP.fmtToken(p - fee)]], callOf("set_mint_price", LP.u256Calldata(p)));
     });
@@ -242,7 +314,8 @@
     $("royaltyBtn").addEventListener("click", () => {
       const a = val("royaltyAddr");
       const r = val("royaltyPct");
-      if (!LP.isAddress(a)) return fail("payoutStatus", "Royalty receiver: not a valid address.");
+      const bad = royaltyReceiverProblem(a);
+      if (bad) return fail("payoutStatus", bad);
       if (!/^\d{1,2}(\.\d{1,2})?$/.test(r) || Math.round(Number(r) * 100) > LP.LIMITS.maxRoyaltyBps) return fail("payoutStatus", "Royalty: 0 to 10.");
       const bps = Math.round(Number(r) * 100);
       act("payoutStatus", "Change the royalty?", [["Receiver", LP.addr64(a)], ["Rate", LP.fmtBps(bps)]], callOf("set_royalty", [LP.addr64(a), LP.toHex(bps)]));

@@ -8,6 +8,8 @@ import { createRequire } from "node:module";
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
+import crypto from "node:crypto";
+import zlib from "node:zlib";
 import { CallData, cairo, hash, byteArray } from "starknet";
 
 const { chromium, devices } = createRequire(import.meta.url)("playwright");
@@ -41,7 +43,7 @@ const hex = (n) => "0x" + BigInt(n).toString(16);
 const a64 = (n) => "0x" + BigInt(n).toString(16).padStart(64, "0");
 const same = (a, b) => { try { return BigInt(a) === BigInt(b); } catch { return false; } };
 const SEL = Object.fromEntries(["platform_info", "collections_page", "collection_entry", "is_collection", "creator_collection_count", "creator_collection_at",
-  "launch_info", "name", "symbol", "contract_uri", "unrevealed_uri", "base_uri", "minted_by", "balance_of", "owner_of", "token_uri", "default_royalty",
+  "launch_info", "name", "symbol", "contract_uri", "unrevealed_uri", "base_uri", "minted_by", "balance_of", "owner_of", "token_uri", "royalty_info",
   "CollectionCreated", "Minted"].map((n) => [n, hash.getSelectorFromName(n)]));
 
 const FACTORY = a64("0x01fac70000000000000000000000000000000000000000000000000000000f1");
@@ -67,6 +69,39 @@ const svg = (label, hue) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 
 let failures = 0;
 let checks = 0;
 const check = (cond, msg) => { checks++; console.log((cond ? "PASS " : "FAIL ") + msg); if (!cond) failures++; };
+
+/** Reads a stored (method 0) PKZIP into Map(name -> Buffer), checking every CRC-32. */
+function readStoreZip(buf) {
+  const out = new Map();
+  let o = 0;
+  while (o + 30 <= buf.length && buf.readUInt32LE(o) === 0x04034b50) {
+    const crc = buf.readUInt32LE(o + 14), size = buf.readUInt32LE(o + 18), nlen = buf.readUInt16LE(o + 26), xlen = buf.readUInt16LE(o + 28);
+    const name = buf.toString("utf8", o + 30, o + 30 + nlen);
+    const start = o + 30 + nlen + xlen;
+    const data = buf.subarray(start, start + size);
+    if (zlib.crc32 && zlib.crc32(data) !== crc) throw new Error("bad CRC for " + name);
+    out.set(name, data);
+    o = start + size;
+  }
+  return out;
+}
+
+// Independent Node implementation of the Genesis shuffle spec (DEPLOYMENT.md), used to
+// prove the browser code is deterministic and matches the published algorithm.
+const GENESIS_TIERS = [["ML-DSA-44", "ml-dsa-44", 1333], ["Falcon-512", "falcon-512", 900], ["SLH-DSA-128s", "slh-dsa-128s", 600], ["ML-DSA-87", "ml-dsa-87", 367], ["Falcon-1024", "falcon-1024", 133]];
+function refGenesis(seed) {
+  const sha = (b) => crypto.createHash("sha256").update(b).digest();
+  const key = sha(Buffer.from("starkquanta-genesis-v1:" + seed, "utf8"));
+  let counter = 0, block = null, pos = 8;
+  const next32 = () => {
+    if (pos >= 8) { const c = Buffer.alloc(4); c.writeUInt32BE(counter++); block = sha(Buffer.concat([key, c])); pos = 0; }
+    return block.readUInt32BE(4 * pos++);
+  };
+  const randomInt = (m) => { const limit = Math.floor(2 ** 32 / m) * m; for (;;) { const x = next32(); if (x < limit) return x % m; } };
+  const deck = GENESIS_TIERS.flatMap(([name, slug, n]) => Array.from({ length: n }, () => ({ name, slug })));
+  for (let i = deck.length - 1; i > 0; i--) { const j = randomInt(i + 1); [deck[i], deck[j]] = [deck[j], deck[i]]; }
+  return { deck, fingerprint: "0x" + sha(Buffer.from(deck.map((t) => t.slug).join("\n"), "utf8")).toString("hex") };
+}
 
 // ---------------------------------------------------------------------------
 // Fake chain
@@ -156,7 +191,12 @@ function callContract(chain, to, sel, cd) {
   if (same(sel, SEL.base_uri)) return ba(c.baseUri);
   if (same(sel, SEL.minted_by)) return [hex(c.mintedBy.get(a64(cd[0])) || 0)];
   if (same(sel, SEL.balance_of)) return u256f([...c.owners.values()].filter((o) => same(o, cd[0])).length);
-  if (same(sel, SEL.default_royalty)) return [c.royaltyReceiver, hex(c.royaltyBps), hex(10000)];
+  if (same(sel, SEL.royalty_info)) {
+    // ERC-2981 royalty_info(token_id: u256, sale_price: u256) -> (receiver, amount: u256)
+    if (cd.length !== 4) throw new RpcError(40, "royalty_info: bad calldata");
+    const salePrice = BigInt(cd[2]) + (BigInt(cd[3]) << 128n);
+    return [c.royaltyReceiver, ...u256f((salePrice * BigInt(c.royaltyBps)) / 10000n)];
+  }
   const id = cd[0] ? Number(BigInt(cd[0])) : 0;
   if (same(sel, SEL.owner_of)) { const o = c.owners.get(id); if (!o) throw new RpcError(40, "ERC721: invalid token ID"); return [o]; }
   if (same(sel, SEL.token_uri)) { if (!c.owners.get(id)) throw new RpcError(40, "ERC721: invalid token ID"); return ba(c.revealed ? c.baseUri + id : c.hiddenUri); }
@@ -247,20 +287,22 @@ function applyCalls(chain, calls, account) {
 // ---------------------------------------------------------------------------
 // Page setup: routes for config, RPC, IPFS; fake wallet
 // ---------------------------------------------------------------------------
-function configJs(factory) {
+// Replaces whatever factory address config.js holds (the live mainnet one included).
+function configJs(factory, { genesis = "" } = {}) {
   return fs.readFileSync(path.join(SITE, "config.js"), "utf8")
-    .replace('factoryAddress: ""', `factoryAddress: "${factory}"`)
+    .replace(/factoryAddress: "[^"]*"/, `factoryAddress: "${factory}"`)
     .replace("featured: []", `featured: ["${a64(0xc011ec7000n)}"]`)
+    .replace('genesisCollection: ""', `genesisCollection: "${genesis}"`)
     .replace(/mainnet: \[[^\]]*\]/, 'mainnet: ["https://rpc.test/mainnet"]');
 }
 
-async function openPage(browser, chain, { factory = FACTORY, account = ACCOUNT, mobile = false, reject = false } = {}) {
+async function openPage(browser, chain, { factory = FACTORY, account = ACCOUNT, mobile = false, reject = false, genesis = "" } = {}) {
   const context = await browser.newContext(mobile ? { ...devices["iPhone 13"] } : { viewport: { width: 1360, height: 900 } });
   const page = await context.newPage();
   page.errors = [];
   page.on("pageerror", (e) => page.errors.push("pageerror: " + e.message));
   page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) page.errors.push(m.text()); });
-  await page.route(/\/config\.js$/, (r) => r.fulfill({ contentType: "text/javascript", body: configJs(factory) }));
+  await page.route(/\/config\.js$/, (r) => r.fulfill({ contentType: "text/javascript", body: configJs(factory, { genesis }) }));
   await page.route("https://rpc.test/**", async (route) => {
     if (chain.rpcDown) return route.fulfill({ status: 503, body: "down" });
     const body = JSON.parse(route.request().postData());
@@ -295,8 +337,7 @@ async function openPage(browser, chain, { factory = FACTORY, account = ACCOUNT, 
     }
     return route.fulfill({ status: 404, body: "" });
   };
-  await page.route("https://ipfs.io/ipfs/**", ipfs);
-  await page.route("https://dweb.link/ipfs/**", ipfs);
+  for (const g of ["https://ipfs.io/ipfs/**", "https://dweb.link/ipfs/**", "https://gateway.pinata.cloud/ipfs/**", "https://ipfs.filebase.io/ipfs/**"]) await page.route(g, ipfs);
 
   await page.exposeFunction("__invoke", (callsJson) => {
     const calls = JSON.parse(callsJson);
@@ -354,6 +395,7 @@ const browser = await chromium.launch();
 // A. Preview mode (no factory configured)
 {
   const chain = makeChain();
+  check(configJs(FACTORY).includes(`factoryAddress: "${FACTORY}"`) && configJs("").includes('factoryAddress: ""') && !configJs(FACTORY).includes("0x058e6dde28"), "A0 test config override replaces the live mainnet factory address");
   const page = await openPage(browser, chain, { factory: "" });
   await page.goto(BASE + "index.html");
   await page.waitForSelector("#msg:not([hidden])");
@@ -423,7 +465,15 @@ const browser = await chromium.launch();
   check(!evilHtml.includes("javascript:"), "B20 no javascript: image sources");
   check(await page.evaluate(() => !window.__xss), "B21 hostile name rendered as text (no script ran)");
   check(page.errors.length === 0, "B22 no console errors on home " + page.errors.join(" | "));
+  check((await page.locator('a[href*="create.html?"]').count()) === 0 && !(await page.content()).includes("Launch Genesis Preset"), "B24 home: no copy-ready Genesis preset launch link");
+  check((await text(page, "#genesisState")).includes("Launching Soon") && (await page.locator("#genesisMintLink").isHidden()) && (await page.locator('#genesis a[href="tools.html#zip"]').innerText()).includes("Verify PQ Rarity Math"), "B25 Genesis: Launching Soon badge and the rarity verifier link");
   await page.context().close();
+
+  const g = await openPage(browser, chain, { genesis: chain.cols[0].address });
+  await g.goto(BASE + "index.html");
+  await g.waitForSelector("#genesisMintLink:not([hidden])");
+  check((await g.getAttribute("#genesisMintLink", "href")) === "collection.html?c=" + chain.cols[0].address && (await g.locator("#genesisState").isHidden()), "B26 genesisCollection in config.js turns the badge into a Mint Genesis link");
+  await g.context().close();
 
   const m = await openPage(browser, chain, { mobile: true });
   await m.goto(BASE + "index.html");
@@ -547,6 +597,10 @@ const browser = await chromium.launch();
   check((await text(page, "#eName")) === "Required." && (await text(page, "#eImage")) === "Required." && (await text(page, "#ePrice")) === "Required.", "D2 required fields flagged");
   await page.fill("#fPrice", "0");
   check((await text(page, "#ePrice")) === "Must be above 0.", "D3 price 0 rejected (no free mints)");
+  await page.fill("#fPrice", "0.05");
+  check((await text(page, "#ePrice")) === "Minimum is 0.1 STRK.", "D22 price below 0.1 STRK rejected (dust-price guard)");
+  await page.fill("#fPrice", "0.1");
+  check((await text(page, "#ePrice")) === "", "D23 0.1 STRK accepted");
   await page.fill("#fSupply", "100001");
   check((await text(page, "#eSupply")).includes("100,000"), "D4 supply above 100,000 rejected");
   await page.fill("#fRoyalty", "12");
@@ -650,6 +704,8 @@ const browser = await chromium.launch();
 {
   const chain = makeChain();
   const sup = chain.cols[0];
+  sup.royaltyReceiver = PTREASURY; // differs from the payout wallet: the panel must read it, not guess it
+  sup.royaltyBps = 750;
   const page = await openPage(browser, chain);
   await page.goto(BASE + "manage.html");
   await connectWallet(page);
@@ -661,11 +717,16 @@ const browser = await chromium.launch();
   await page.waitForFunction(() => !document.getElementById("priceBtn").disabled);
   check((await page.inputValue("#priceInput")) === "44", "E2 price input prefilled");
   check((await page.inputValue("#pDesc")).includes("512 quantum"), "E3 profile prefilled from on-chain JSON");
+  check(same(await page.inputValue("#royaltyAddr"), PTREASURY) && (await page.inputValue("#royaltyPct")) === "7.5", "E21 royalty receiver and rate read with ERC-2981 royalty_info(1, 10000)");
+  check(!(await page.locator("#firstMintBox").isHidden()) && (await page.locator("#firstMintBtn").isDisabled()) && (await text(page, "#firstMintHint")).includes("already minted"), "E24 owner first mint shown to the owner but disabled once a token exists");
   await shot(page, "manage-desktop");
 
   await page.fill("#priceInput", "0");
   await page.click("#priceBtn");
   check((await text(page, "#priceStatus")).includes("cannot be 0"), "E4 price 0 refused in the panel");
+  await page.fill("#priceInput", "0.05");
+  await page.click("#priceBtn");
+  check((await text(page, "#priceStatus")).includes("below 0.1 STRK") && !(await page.locator("dialog.dialog[open]").count()), "E22 price below 0.1 STRK refused in the panel");
   await page.fill("#priceInput", "55.5");
   await page.click("#priceBtn");
   await page.click("dialog.dialog[open] .btn-primary");
@@ -689,6 +750,15 @@ const browser = await chromium.launch();
   await page.waitForSelector("#resumeBtn", { state: "visible" });
   check(!sup.saleActive && (await page.locator("#pauseBtn").isHidden()), "E9 pause sale");
 
+  const invokesBefore = chain.invokes.length;
+  const msgs = [];
+  for (const a of ["0x0", sup.address, STRK, FACTORY]) {
+    await page.fill("#royaltyAddr", a);
+    await page.click("#royaltyBtn");
+    msgs.push(await text(page, "#payoutStatus"));
+  }
+  check(msgs[0].includes("0x0") && msgs[1].includes("collection contract itself") && msgs[2].includes("STRK token") && msgs[3].includes("factory")
+    && chain.invokes.length === invokesBefore && !(await page.locator("dialog.dialog[open]").count()), "E23 royalty receiver 0x0 / collection / STRK / factory refused before signing");
   await page.fill("#royaltyPct", "7.5");
   await page.fill("#royaltyAddr", OTHER);
   await page.click("#royaltyBtn");
@@ -739,10 +809,139 @@ const browser = await chromium.launch();
   await connectWallet(p2);
   await p2.waitForFunction(() => document.getElementById("banners").textContent.includes("Read-only"));
   check(await p2.locator("#priceBtn").isDisabled(), "E19 non-owner: read-only, buttons disabled");
+  check(await p2.locator("#firstMintBox").isHidden(), "E25 non-owner: no owner first mint");
   await p2.goto(BASE + "manage.html?c=" + NOT_A_COLLECTION);
   await p2.waitForSelector(".banner-danger");
   check(true, "E20 unknown address refused in the creator panel");
   await p2.context().close();
+}
+
+// M. Owner first mint (#1): one atomic multicall
+{
+  const chain = makeChain();
+  const START = NOW + 86400 * 3;
+  const gen = chain.add({
+    name: "StarkQuanta Genesis", symbol: "SQPQ", creator: ACCOUNT, owner: ACCOUNT, treasury: ACCOUNT, royaltyReceiver: ACCOUNT,
+    verified: true, price: 33n * STRK_UNIT, supply: 3333n, minted: 0n, saleActive: false, mintStart: START,
+  });
+  const page = await openPage(browser, chain);
+  await page.goto(BASE + "manage.html?c=" + gen.address);
+  await connectWallet(page);
+  await page.waitForFunction(() => document.getElementById("mName").textContent === "StarkQuanta Genesis");
+  await page.waitForFunction(() => !document.getElementById("firstMintBtn").disabled);
+  check(!(await page.locator("#firstMintBox").isHidden()), "M1 owner sees Mint #1 while nothing is minted");
+  await page.locator("#salePanel").screenshot({ path: path.join(SHOTS, "manage-first-mint.png") });
+  await page.click("#firstMintBtn");
+  await page.waitForSelector("dialog.dialog[open] >> text=Mint #1 as the owner?");
+  const dlg = await text(page, "dialog.dialog[open]");
+  check(dlg.includes("33 STRK (normal paid mint, exact approval for 1 NFT)") && dlg.includes("1.65 STRK platform fee") && dlg.includes("31.35 STRK to the payout wallet")
+    && dlg.includes("unlocks the sale, mints token #1") && dlg.includes("Nobody can mint in between"), "M2 confirmation: exact 33 STRK paid mint, fee split, atomic unlock → mint → lock explained");
+  await page.click("dialog.dialog[open] .btn-primary");
+  await page.waitForFunction(() => document.getElementById("saleStatus").textContent.startsWith("Done"));
+  const calls = chain.invokes.at(-1);
+  const eps = calls.map((x) => x.entry_point).join(",");
+  check(chain.invokes.length === 1 && eps === "set_sale_active,set_mint_start,approve,mint,set_mint_start,set_sale_active", "M3 one transaction: resume → open start → approve → mint → restore start → pause: " + eps);
+  const enc = (fn, args) => collectionCD.compile(fn, args).map((v) => BigInt(v));
+  const eq = (call, fn, args) => { const e = enc(fn, args); return e.length === call.calldata.length && e.every((v, i) => v === BigInt(call.calldata[i])); };
+  check(calls.every((x, i) => i === 2 || same(x.contract_address, gen.address))
+    && eq(calls[0], "set_sale_active", { active: true }) && eq(calls[1], "set_mint_start", { mint_start: 0 })
+    && eq(calls[3], "mint", { quantity: 1 }) && eq(calls[4], "set_mint_start", { mint_start: START }) && eq(calls[5], "set_sale_active", { active: false }), "M4 calldata matches the collection ABI and restores the exact previous start time");
+  check(same(calls[2].contract_address, STRK) && same(calls[2].calldata[0], gen.address) && BigInt(calls[2].calldata[1]) === 33n * STRK_UNIT && BigInt(calls[2].calldata[2]) === 0n, "M5 exact approval: 33 STRK to the collection, for 1 NFT");
+  check(same(gen.owners.get(1), ACCOUNT) && gen.minted === 1n && !gen.saleActive && gen.mintStart === START, "M6 token #1 belongs to the owner and the sale is locked again");
+  await page.waitForFunction(() => document.getElementById("firstMintBtn").disabled);
+  check((await text(page, "#firstMintHint")).includes("already minted"), "M7 Mint #1 disabled after the first token exists");
+  check(page.errors.length === 0, "M8 no console errors in the owner first mint " + page.errors.join(" | "));
+  await page.context().close();
+
+  // Sale already open: just a normal paid mint of #1
+  const open = chain.add({ name: "Open Drop", symbol: "OPEN", creator: ACCOUNT, owner: ACCOUNT, treasury: ACCOUNT, price: 2n * STRK_UNIT, minted: 0n, saleActive: true, mintStart: 0 });
+  const p2 = await openPage(browser, chain);
+  await p2.goto(BASE + "manage.html?c=" + open.address);
+  await connectWallet(p2);
+  await p2.waitForFunction(() => document.getElementById("mName").textContent === "Open Drop" && !document.getElementById("firstMintBtn").disabled);
+  await p2.click("#firstMintBtn");
+  await p2.waitForSelector("dialog.dialog[open] >> text=Mint #1 as the owner?");
+  check((await text(p2, "dialog.dialog[open]")).includes("already open"), "M9 open sale: the dialog says it is a plain paid mint");
+  await p2.click("dialog.dialog[open] .btn-primary");
+  await p2.waitForFunction(() => document.getElementById("saleStatus").textContent.startsWith("Done"));
+  check(chain.invokes.at(-1).map((x) => x.entry_point).join(",") === "approve,mint" && same(open.owners.get(1), ACCOUNT), "M10 open sale: only approve + mint(1), no lock changes");
+  await p2.context().close();
+}
+
+// T. Creator Studio: provably fair Genesis shuffle
+{
+  const chain = makeChain();
+  const page = await openPage(browser, chain);
+  await page.goto(BASE + "tools.html#zip");
+  await page.waitForSelector("#panelZip:not([hidden])");
+  check((await page.locator("#zSeedBox").isHidden()) && (await page.locator("#zUnrevealedBtn").isHidden()) && !(await page.locator("#genesisVerifyPanel").isHidden()), "T1 default mode: Genesis controls hidden, Verify panel always available");
+  await page.check('input[name="zMode"][value="pq-genesis"]');
+  check(!(await page.locator("#zSeedBox").isHidden()) && !(await page.locator("#zUnrevealedBtn").isHidden()) && (await text(page, "#zGenesisWarn")).includes("Do not upload metadata before the mint ends"), "T2 Genesis mode: seed field, separate unrevealed.json button, no-early-upload warning");
+  const IMG = "ipfs://bafybeigenesisimagesfolder000000000000000000000000/";
+  await page.fill("#zImgBase", IMG);
+
+  const [dl1] = await Promise.all([page.waitForEvent("download"), page.click("#zUnrevealedBtn")]);
+  const unrev = JSON.parse(fs.readFileSync(await dl1.path(), "utf8"));
+  check(dl1.suggestedFilename() === "unrevealed.json" && unrev.image === IMG + "unrevealed.png" && !unrev.attributes, "T3 unrevealed.json downloads on its own (placeholder only, no tier data)");
+
+  // An upper-case block hash without its leading zero: must be normalized.
+  const SEED_IN = "0x5C1AB9A3E1F37D6C0B7C2F9A4D8E6B1F0A3C5E7D9B2F4A6C8E0D1B3F5A7C9E1";
+  const SEED = "0x05c1ab9a3e1f37d6c0b7c2f9a4d8e6b1f0a3c5e7d9b2f4a6c8e0d1b3f5a7c9e1";
+  const ref = refGenesis(SEED);
+  await page.fill("#zSeed", SEED_IN);
+  const [dl2] = await Promise.all([page.waitForEvent("download"), page.click("#zDownloadBtn")]);
+  const zip = readStoreZip(fs.readFileSync(await dl2.path()));
+  const names = [...zip.keys()];
+  check(dl2.suggestedFilename() === "starkquanta-genesis-metadata.zip" && names.length === 3333 && names.every((n, i) => n === "metadata/" + (i + 1)) && !names.some((n) => /unrevealed|\.json$/.test(n)),
+    "T4 ZIP holds exactly metadata/1..3333 (extensionless) and NOT unrevealed.json");
+  const metas = names.map((n) => JSON.parse(zip.get(n).toString("utf8")));
+  const counts = {};
+  for (const m of metas) { const sch = m.attributes.find((a) => a.trait_type === "Scheme").value; counts[sch] = (counts[sch] || 0) + 1; }
+  check(GENESIS_TIERS.every(([name, , n]) => counts[name] === n), "T5 exact tier counts 1333 / 900 / 600 / 367 / 133: " + JSON.stringify(counts));
+  check(metas.every((m, i) => m.name === `${ref.deck[i].name} #${i + 1}` && m.image === IMG + ref.deck[i].slug + ".png"), "T6 every token matches an independent Node implementation of the published SHA-256-CTR shuffle");
+  const st = await text(page, "#zStatus");
+  check(st.includes("Seed: " + SEED) && st.includes("Fingerprint: " + ref.fingerprint) && st.includes("NOT inside"), "T7 status shows the normalized seed and the shuffle fingerprint");
+
+  // Same seed written differently: identical files (determinism + normalization)
+  await page.fill("#zSeed", SEED.toLowerCase());
+  const [dl3] = await Promise.all([page.waitForEvent("download"), page.click("#zDownloadBtn")]);
+  const zip2 = readStoreZip(fs.readFileSync(await dl3.path()));
+  check(names.every((n) => zip2.get(n) && zip2.get(n).equals(zip.get(n))), "T8 same seed in another form gives byte-identical metadata");
+
+  // Verify Token ID (filled with the build seed)
+  check((await page.inputValue("#gvSeed")) === SEED, "T9 verifier is prefilled with the seed just used");
+  await page.fill("#gvToken", "42");
+  await page.click("#gvBtn");
+  await page.waitForFunction(() => document.getElementById("gvStatus").textContent.startsWith("Token #42"));
+  const gv = await text(page, "#gvResult");
+  check((await text(page, "#gvStatus")).includes(ref.deck[41].name) && gv.includes(ref.fingerprint) && gv.includes(SEED), "T10 Verify Token ID: #42 is " + ref.deck[41].name + ", with seed and fingerprint shown");
+  await page.fill("#gvToken", "3333");
+  await page.waitForFunction(() => document.getElementById("gvStatus").textContent.startsWith("Token #3333"));
+  check((await text(page, "#gvStatus")).includes(ref.deck[3332].name), "T11 Verify Token ID updates as you type (#3333)");
+  await page.fill("#gvToken", "3334");
+  await page.waitForFunction(() => document.getElementById("gvStatus").textContent.includes("1 to 3,333"));
+  await page.fill("#gvToken", "7");
+  await page.fill("#gvSeed", "0xZZ");
+  await page.waitForFunction(() => document.getElementById("gvStatus").textContent.includes("hex digits"));
+  check(await page.locator("#gvResult").isHidden(), "T12 out-of-range token ID and malformed seed are refused");
+
+  // A text seed works the same way in the browser and in Node
+  await page.fill("#gvSeed", "StarkQuanta Genesis test seed");
+  await page.waitForFunction(() => document.getElementById("gvStatus").textContent.startsWith("Token #7"));
+  check((await text(page, "#gvStatus")).includes(refGenesis("StarkQuanta Genesis test seed").deck[6].name), "T13 text seeds give the same result in browser and Node");
+
+  // Empty seed: a random one is generated, shown and kept
+  await page.fill("#zSeed", "");
+  const [dl4] = await Promise.all([page.waitForEvent("download"), page.click("#zDownloadBtn")]);
+  const rnd = await page.inputValue("#zSeed");
+  const zip3 = readStoreZip(fs.readFileSync(await dl4.path()));
+  const rndCounts = {};
+  for (const [, b] of zip3) { const sch = JSON.parse(b.toString("utf8")).attributes[0].value; rndCounts[sch] = (rndCounts[sch] || 0) + 1; }
+  check(/^0x[0-9a-f]{64}$/.test(rnd) && (await text(page, "#zStatus")).includes("Random seed") && zip3.size === 3333 && GENESIS_TIERS.every(([name, , n]) => rndCounts[name] === n), "T14 empty seed: random seed generated, shown and reusable; counts still exact");
+  check(!/Math\.random/.test(fs.readFileSync(path.join(SITE, "ipfs-tools.js"), "utf8")), "T15 no Math.random in the Genesis tools");
+  check(page.errors.length === 0, "T16 no console errors in Creator Studio " + page.errors.join(" | "));
+  await shot(page, "tools-genesis");
+  await page.context().close();
 }
 
 // F. Platform admin
@@ -817,7 +1016,25 @@ const browser = await chromium.launch();
   const block = lib.slice(lib.indexOf("const SEL = {"), lib.indexOf("};", lib.indexOf("const SEL = {")));
   const pairs = [...block.matchAll(/(\w+): "(0x[0-9a-f]+)"/g)];
   const bad = pairs.filter(([, n, v]) => !same(hash.getSelectorFromName(n), v)).map(([, n]) => n);
-  check(pairs.length >= 19 && bad.length === 0, `H1 ${pairs.length} selectors in lib.js match starknet.js ${bad.join(",")}`);
+  check(pairs.length >= 19 && bad.length === 0 && !block.includes("default_royalty") && block.includes("royalty_info"), `H1 ${pairs.length} selectors in lib.js match starknet.js (royalty via ERC-2981 royalty_info) ${bad.join(",")}`);
+}
+
+// Z. Static guards: strict CSP hygiene, cache headers, live config
+{
+  const files = fs.readdirSync(SITE);
+  const read = (f) => fs.readFileSync(path.join(SITE, f), "utf8");
+  const html = files.filter((f) => f.endsWith(".html")).map((f) => [f, read(f)]);
+  const js = files.filter((f) => f.endsWith(".js")).map((f) => [f, read(f)]);
+  const inlineScripts = html.filter(([, t]) => [...t.matchAll(/<script\b([^>]*)>/gi)].some(([, attrs]) => !/\bsrc=/.test(attrs) && !/application\/ld\+json/.test(attrs))).map(([f]) => f);
+  const inlineStyles = html.filter(([, t]) => /<[^>]+\sstyle\s*=|<style[\s>]/i.test(t)).map(([f]) => f);
+  const htmlSinks = js.filter(([, t]) => /\.innerHTML|\.outerHTML\s*=|insertAdjacentHTML|document\.write|setAttribute\(\s*["']style/.test(t)).map(([f]) => f);
+  check(!inlineScripts.length && !inlineStyles.length && !htmlSinks.length, `Z1 strict CSP: no inline scripts, no inline styles, no innerHTML ${[...inlineScripts, ...inlineStyles, ...htmlSinks].join(",")}`);
+  const headers = read("_headers");
+  const rule = (p) => { const m = headers.match(new RegExp("^" + p.replace(/[.*]/g, "\\$&") + "\\n((?:[ \\t]+.*\\n?)+)", "m")); return m ? m[1] : ""; };
+  check(/Cache-Control: public, max-age=0, must-revalidate/.test(rule("/*.js")) && /Cache-Control: public, max-age=0, must-revalidate/.test(rule("/*.css")), "Z2 _headers: every .js (config.js included) and .css revalidated on each visit");
+  const cfg = read("config.js");
+  check(cfg.includes('factoryAddress: "0x058e6dde28cae9d047125a3878001afeaf93d8cb72100afd6edd4433e2131f58"') && cfg.includes('network: "mainnet"')
+    && /mainnet: \[\s*"https:\/\/starknet-rpc\.publicnode\.com"/.test(cfg), "Z3 config.js keeps the live mainnet factory, network and publicnode-first RPC order");
 }
 
 await browser.close();
