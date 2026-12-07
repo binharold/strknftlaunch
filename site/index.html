@@ -40,33 +40,42 @@
   </header>
 
   <main id="main">
-    <section class="hero">
-      <div class="hero-copy">
-        <p class="kicker">Starknet NFT launchpad · STRK mints</p>
-        <h1>Launch your NFT collection on <span class="accent">Starknet</span>.</h1>
-        <p class="lead">Anyone can launch an ERC-721 collection in a few minutes, with no code and no approval queue. Every mint is paid in STRK and settles straight to the creator's wallet in the same transaction.</p>
-        <div class="row-wrap">
-          <a class="btn btn-primary btn-lg" href="create.html">Launch a collection</a>
-          <a class="btn btn-ghost btn-lg" href="#explore">Explore drops</a>
+    <section class="hero-wrap">
+      <div class="hero">
+        <div class="hero-copy">
+          <p class="kicker">Starknet · Quantum-Grade NFT Launchpad</p>
+          <h1>Launch your NFT collection on <span class="accent">Starknet</span>.</h1>
+          <p class="lead">Anyone can launch an ERC-721 collection in a few minutes, with no code and no approval queue. Every mint is paid in STRK and settles straight to the creator's wallet in the same transaction.</p>
+          <div class="row-wrap">
+            <a class="btn btn-primary btn-lg" href="create.html">Launch a collection</a>
+            <a class="btn btn-ghost btn-lg" href="#explore">Explore drops</a>
+          </div>
+          <ul class="hero-proof" aria-label="Protocol guarantees">
+            <li>ERC-721 + ERC-2981</li>
+            <li>Zero contract custody</li>
+            <li>Non-upgradeable Cairo</li>
+          </ul>
         </div>
-        <ul class="hero-proof" aria-label="Protocol guarantees">
-          <li>ERC-721 + ERC-2981</li>
-          <li>Zero contract custody</li>
-          <li>Non-upgradeable Cairo</li>
-        </ul>
+        <div class="hero-stage" aria-hidden="true">
+          <div class="quantum-aura"></div>
+          <img class="quantum-orbit" src="assets/quantum-rings.svg" width="560" height="560" alt="">
+          <img class="quantum-core" src="assets/quantum-hero.png" width="460" height="460" alt="">
+          <div class="stage-meta stage-meta-top"><span>STATE // SUPERPOSED</span><span>CAIRO 2.18</span></div>
+          <div class="stage-meta stage-meta-bottom">Instant STRK Settlement · 1-Tx Multicall</div>
+        </div>
       </div>
-      <aside class="hero-card" aria-label="Protocol telemetry">
-        <div class="hero-card-head">
-          <h3>Protocol telemetry</h3>
-          <span class="protocol-tag">STRK · ERC-721</span>
-        </div>
+
+      <aside class="hero-card telemetry-bar" aria-label="Protocol telemetry">
         <div class="stats">
           <div class="stat"><b id="statCount">—</b><span>Collections launched</span></div>
           <div class="stat"><b id="statFee">5%</b><span>Platform fee per mint</span></div>
           <div class="stat"><b>STRK</b><span>Only payment token</span></div>
           <div class="stat"><b>0</b><span>Free mints or airdrops</span></div>
         </div>
-        <p class="small muted" id="feeNote">The fee is locked into each collection when it launches and can never go above 10%.</p>
+        <div class="telemetry-foot">
+          <p class="small muted" id="feeNote">The fee is locked into each collection when it launches and can never go above 10%.</p>
+          <span class="protocol-tag">STRK · ERC-721</span>
+        </div>
       </aside>
     </section>
 
@@ -99,9 +108,21 @@
       <div class="grid" id="grid"></div>
       <p class="msg" id="msg" hidden></p>
       <div class="prelaunch-actions" id="prelaunchActions" hidden>
-        <a class="btn btn-primary" href="create.html">Preview Launch Wizard</a>
-        <a class="btn btn-ghost" href="#rules">Read On-Chain Rules</a>
-        <a class="btn btn-ghost" href="https://github.com/binharold/strknftlaunch/blob/main/DEPLOYMENT.md" target="_blank" rel="noopener noreferrer">Deployment Guide ↗</a>
+        <div class="prelaunch-main">
+          <span class="eyebrow">Preview mode</span>
+          <h3>Factory Deployment Ready</h3>
+          <p class="muted small">The static frontend and Cairo contracts are ready. Preview the 5-step launch wizard or deploy your own factory to Starknet.</p>
+          <div class="row-wrap">
+            <a class="btn btn-primary" href="create.html">Preview Launch Wizard</a>
+            <a class="btn btn-ghost" href="#rules">Read On-Chain Rules</a>
+            <a class="btn btn-ghost" href="https://github.com/binharold/strknftlaunch/blob/main/DEPLOYMENT.md" target="_blank" rel="noopener noreferrer">Deployment Guide ↗</a>
+          </div>
+        </div>
+        <ol class="prelaunch-steps">
+          <li><span class="num">01</span><div><b>Declare classes with sncast</b>Compile and declare LaunchCollection and LaunchpadFactory on Sepolia or Mainnet.</div></li>
+          <li><span class="num">02</span><div><b>Deploy LaunchpadFactory</b>Set owner, official STRK token, treasury wallet, and platform fee (≤ 10%).</div></li>
+          <li><span class="num">03</span><div><b>Paste factoryAddress in site/config.js</b>Push to main to switch the site from preview mode to live Starknet reads.</div></li>
+        </ol>
       </div>
       <div class="more"><button class="btn btn-ghost" id="moreBtn" type="button" hidden>Load more</button></div>
     </section>
@@ -111,7 +132,7 @@
         <div><span class="eyebrow">How it works</span><h2>Two sides, one transaction</h2></div>
       </div>
       <div class="cards-2">
-        <div class="info-card">
+        <div class="info-card card-collectors">
           <h3>For collectors</h3>
           <ol class="steps">
             <li><span class="num">01</span><div><b>Connect a Starknet wallet</b>Ready (Argent X), Braavos or any wallet that supports the Starknet Wallet API.</div></li>
@@ -119,7 +140,7 @@
             <li><span class="num">03</span><div><b>Mint in one transaction</b>Your wallet shows an exact STRK approval and the mint together. Nothing extra is ever approved.</div></li>
           </ol>
         </div>
-        <div class="info-card">
+        <div class="info-card card-creators">
           <h3>For creators</h3>
           <ol class="steps">
             <li><span class="num">01</span><div><b>Put your artwork on IPFS</b>Upload images and metadata (Pinata, Filebase, NFT.Storage…). Keep the final metadata private until reveal.</div></li>
@@ -139,7 +160,7 @@
           <p>These are enforced by the smart contracts, not by promises. No creator, and not the platform either, can switch them off.</p>
         </div>
       </div>
-      <div class="cards-3">
+      <div class="cards-3 rules-matrix">
         <div class="info-card"><h3><span class="num">01</span>Paid mints, STRK only</h3><p>Every collection sells at a price above zero, in STRK. The payment token is fixed by the factory and cannot be swapped.</p></div>
         <div class="info-card"><h3><span class="num">02</span>No free mint, no airdrop</h3><p>There is no owner mint. Creators pay the same price as everyone else to mint from their own collection.</p></div>
         <div class="info-card"><h3><span class="num">03</span>Transparent platform fee</h3><p>The platform fee (<span id="ruleFee">5%</span>) is included in the price, shown on every mint page and locked into a collection when it launches. It can never exceed 10%.</p></div>
@@ -165,15 +186,23 @@
     </section>
 
     <section class="section" id="faq">
-      <div class="section-head"><div><span class="eyebrow">FAQ</span><h2>Questions</h2></div></div>
-      <div class="faq">
-        <details><summary>What does a mint cost?</summary><p>The price the creator set, in STRK, plus the Starknet network fee. The platform fee is already included in the price, not added on top. The mint page shows exactly how the price is split before you sign.</p></details>
-        <details><summary>Where does my STRK go?</summary><p>In the same transaction, the platform fee goes to the platform treasury and the rest goes to the creator's payout wallet. The collection contract never holds funds, so there is nothing to withdraw or lose.</p></details>
-        <details><summary>Is there a whitelist, a free mint or a team reserve?</summary><p>No. Every collection on this launchpad is a public, paid mint. The contracts have no free-mint, airdrop or owner-mint function at all.</p></details>
-        <details><summary>Why does my NFT show a placeholder image?</summary><p>Most collections hide their artwork until the creator reveals it, so nobody can pick the rare pieces in advance. After the reveal your NFT shows its final image; marketplaces may need a refresh.</p></details>
-        <details><summary>How do I launch my own collection?</summary><p>Open the Launch page, connect your wallet and fill in the form. You need your collection image on IPFS (or https). The final token metadata can be added later with a reveal. Launching costs only the network fee.</p></details>
-        <details><summary>Can the platform change or stop my collection?</summary><p>No. The platform owner can verify collections, hide scams from this website and change the fee for collections launched in the future. It cannot mint, change your price, touch your funds or edit your metadata.</p></details>
-        <details><summary>Has this been audited?</summary><p>The contracts are built on OpenZeppelin Contracts for Cairo and come with a full automated test suite, but the launchpad itself has not had a paid third-party audit. The source code is public.</p></details>
+      <div class="faq-layout">
+        <div class="section-head">
+          <div>
+            <span class="eyebrow">FAQ</span>
+            <h2>Questions</h2>
+            <p>Clear answers on STRK settlement, reveal mechanics, verification badges, and on-chain safety.</p>
+          </div>
+        </div>
+        <div class="faq">
+          <details><summary>What does a mint cost?</summary><p>The price the creator set, in STRK, plus the Starknet network fee. The platform fee is already included in the price, not added on top. The mint page shows exactly how the price is split before you sign.</p></details>
+          <details><summary>Where does my STRK go?</summary><p>In the same transaction, the platform fee goes to the platform treasury and the rest goes to the creator's payout wallet. The collection contract never holds funds, so there is nothing to withdraw or lose.</p></details>
+          <details><summary>Is there a whitelist, a free mint or a team reserve?</summary><p>No. Every collection on this launchpad is a public, paid mint. The contracts have no free-mint, airdrop or owner-mint function at all.</p></details>
+          <details><summary>Why does my NFT show a placeholder image?</summary><p>Most collections hide their artwork until the creator reveals it, so nobody can pick the rare pieces in advance. After the reveal your NFT shows its final image; marketplaces may need a refresh.</p></details>
+          <details><summary>How do I launch my own collection?</summary><p>Open the Launch page, connect your wallet and fill in the form. You need your collection image on IPFS (or https). The final token metadata can be added later with a reveal. Launching costs only the network fee.</p></details>
+          <details><summary>Can the platform change or stop my collection?</summary><p>No. The platform owner can verify collections, hide scams from this website and change the fee for collections launched in the future. It cannot mint, change your price, touch your funds or edit your metadata.</p></details>
+          <details><summary>Has this been audited?</summary><p>The contracts are built on OpenZeppelin Contracts for Cairo and come with a full automated test suite, but the launchpad itself has not had a paid third-party audit. The source code is public.</p></details>
+        </div>
       </div>
     </section>
   </main>

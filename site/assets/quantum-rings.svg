@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" fill="none">
+  <circle cx="400" cy="400" r="356" stroke="#38bdf8" stroke-opacity="0.16" stroke-width="0.9" stroke-dasharray="4 10"/>
+  <circle cx="400" cy="400" r="292" stroke="#ec796b" stroke-opacity="0.18" stroke-width="0.9" stroke-dasharray="140 28 24 28"/>
+  <circle cx="400" cy="400" r="224" stroke="#38bdf8" stroke-opacity="0.22" stroke-width="1"/>
+  <ellipse cx="400" cy="400" rx="340" ry="128" transform="rotate(-28 400 400)" stroke="#38bdf8" stroke-opacity="0.26" stroke-width="1"/>
+  <ellipse cx="400" cy="400" rx="340" ry="128" transform="rotate(34 400 400)" stroke="#ec796b" stroke-opacity="0.24" stroke-width="1"/>
+  <ellipse cx="400" cy="400" rx="260" ry="96" transform="rotate(82 400 400)" stroke="#f4f7fc" stroke-opacity="0.12" stroke-width="0.75" stroke-dasharray="6 8"/>
+  <!-- Delicate axis ticks -->
+  <line x1="400" y1="24" x2="400" y2="48" stroke="#38bdf8" stroke-opacity="0.35" stroke-width="1"/>
+  <line x1="400" y1="752" x2="400" y2="776" stroke="#38bdf8" stroke-opacity="0.35" stroke-width="1"/>
+  <line x1="24" y1="400" x2="48" y2="400" stroke="#ec796b" stroke-opacity="0.35" stroke-width="1"/>
+  <line x1="752" y1="400" x2="776" y2="400" stroke="#ec796b" stroke-opacity="0.35" stroke-width="1"/>
+  <!-- Phase nodes -->
+  <circle cx="695" cy="242" r="4" fill="#38bdf8" fill-opacity="0.75"/>
+  <circle cx="105" cy="558" r="3.5" fill="#ec796b" fill-opacity="0.8"/>
+  <circle cx="564" cy="656" r="3" fill="#f4f7fc" fill-opacity="0.55"/>
+  <circle cx="236" cy="144" r="3" fill="#38bdf8" fill-opacity="0.55"/>
+</svg>
