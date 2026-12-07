@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="previews/banner.png" alt="STRK NFT Launch — Starknet NFT Launchpad" width="100%" />
+<img src="previews/banner.png" alt="StarkQuanta — Starknet NFT Launchpad" width="100%" />
 
-# STRK NFT Launch
+# StarkQuanta
 
 **A permissionless, zero-custody NFT launchpad on Starknet.**  
 Launch ERC-721 collections in minutes with no code and no approval queue — paid strictly in **STRK**, settling straight to creators in the same transaction.

@@ -1,4 +1,4 @@
-// STRK NFT Launch — permissionless NFT launchpad contracts for Starknet.
+// StarkQuanta — permissionless NFT launchpad contracts for Starknet.
 pub mod launch_collection;
 pub mod launchpad_factory;
 // Mock STRK token used only in tests (NOT deployed to mainnet).

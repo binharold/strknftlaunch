@@ -1,4 +1,4 @@
-/* STRK NFT Launch — shared core. Zero dependencies, vanilla JavaScript.
+/* StarkQuanta — shared core. Zero dependencies, vanilla JavaScript.
  *
  * Security rules followed everywhere on the site:
  *   - Never innerHTML: every on-chain / creator-supplied string goes through textContent.
@@ -110,7 +110,7 @@
   const symbol = typeof C.tokenSymbol === "string" ? clip(C.tokenSymbol, 12) : "STRK";
   const factory = isAddress(C.factoryAddress) ? addr64(C.factoryAddress) : "";
   const paymentToken = isAddress(C.paymentToken) ? addr64(C.paymentToken) : "";
-  const platformName = typeof C.platformName === "string" && C.platformName.trim() ? clip(C.platformName.trim(), 40) : "STRK NFT Launch";
+  const platformName = typeof C.platformName === "string" && C.platformName.trim() ? clip(C.platformName.trim(), 40) : "StarkQuanta";
 
   /** "44.5" -> 44500000000000000000n. Throws on anything that is not a plain positive decimal. */
   function parseUnits(str, dec = decimals) {
@@ -878,8 +878,8 @@
   function initChrome() {
     document.querySelectorAll("[data-platform-name]").forEach((n) => { n.textContent = platformName; });
     if (document.title.includes("{platform}")) document.title = document.title.replace("{platform}", platformName);
-    else if (platformName !== "STRK NFT Launch" && document.title.includes("STRK NFT Launch")) {
-      document.title = document.title.replace("STRK NFT Launch", platformName);
+    else if (platformName !== "StarkQuanta" && document.title.includes("StarkQuanta")) {
+      document.title = document.title.replace("StarkQuanta", platformName);
     }
     const badge = $("networkBadge");
     if (badge) {

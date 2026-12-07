@@ -360,7 +360,7 @@ const browser = await chromium.launch();
   check((await text(page, "#msg")).includes("opens soon"), "A1 preview mode: home explains the launchpad opens soon");
   check((await text(page, "#statCount")) === "Soon", "A2 preview mode: stats show Soon");
   await shot(page, "home-preview");
-  check((await page.title()).startsWith("STRK NFT Launch"), "A3 platform name fills the title");
+  check((await page.title()).startsWith("StarkQuanta"), "A3 platform name fills the title");
   await page.goto(BASE + "collection.html?c=" + a64(0xc011ec7000n));
   await page.waitForSelector(".banner-danger");
   check((await text(page, ".banner-danger")).includes("not live yet"), "A4 preview mode: collection page refuses");

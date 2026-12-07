@@ -1,4 +1,4 @@
-// STRK NFT Launch test suite — run with:  snforge test
+// StarkQuanta test suite — run with:  snforge test
 use openzeppelin_interfaces::access::ownable::{
     IOwnableTwoStepDispatcher, IOwnableTwoStepDispatcherTrait,
 };

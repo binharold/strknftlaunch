@@ -1,4 +1,4 @@
-/* STRK NFT Launch — Client-side IPFS upload (Pinata), offline PKZIP metadata builder,
+/* StarkQuanta — Client-side IPFS upload (Pinata), offline PKZIP metadata builder,
  * and live metadata / reveal verifier. Zero dependencies, strict CSP safe, no innerHTML. */
 (() => {
   "use strict";

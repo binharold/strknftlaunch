@@ -1,6 +1,6 @@
 {
-  "name": "STRK NFT Launch",
-  "short_name": "STRK Launch",
+  "name": "StarkQuanta",
+  "short_name": "StarkQuanta",
   "description": "Permissionless ERC-721 NFT launchpad on Starknet. Paid STRK mints only.",
   "start_url": "./index.html",
   "display": "standalone",

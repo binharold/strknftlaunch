@@ -132,6 +132,19 @@ The site is then at **https://binharold.github.io/strknftlaunch/**.
 
 Netlify and Vercel also work: deploy the `site/` folder as is. Security headers are in `site/_headers` and `site/vercel.json`.
 
+### Custom domain (starkquanta.com on Cloudflare Pages)
+
+Cloudflare Pages reads `site/_headers`, so the full security headers (including `frame-ancestors 'none'`) apply there, which GitHub Pages cannot do.
+
+1. Buy the domain in **Cloudflare → Domain Registration → Register Domains** and turn on auto-renew.
+2. **Workers & Pages → Create → Pages → Connect to Git**, pick this repository.
+3. Build settings: framework preset **None**, build command **empty**, build output directory **`site`**. Deploy.
+4. In the new project: **Custom domains → Set up a custom domain** → `starkquanta.com`, then add `www.starkquanta.com` too. Cloudflare creates the DNS records itself because the domain is in the same account.
+5. Once `https://starkquanta.com` loads, replace `https://binharold.github.io/strknftlaunch/` with `https://starkquanta.com/` in the `og:` and `twitter:` tags of the HTML pages, in `site/sitemap.xml`, `site/robots.txt` and the README, then push.
+6. If you put a domain-restricted RPC key in `site/config.js`, allow `starkquanta.com` in the provider's dashboard.
+
+GitHub Pages keeps working at the old address, so nothing breaks during the switch.
+
 ## 7. Test on Sepolia
 
 Use two wallets on Sepolia: **A** = your main wallet, **B** = a second test wallet.

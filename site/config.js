@@ -3,7 +3,7 @@
 // =====================================================================
 window.LPCONFIG = {
   // Name shown in the header, titles and footer.
-  platformName: "STRK NFT Launch",
+  platformName: "StarkQuanta",
 
   // "mainnet" or "sepolia" (launch and test everything on Sepolia first!)
   network: "mainnet",
