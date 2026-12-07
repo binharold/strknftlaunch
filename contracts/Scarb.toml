@@ -1,0 +1,28 @@
+[package]
+name = "strknftlaunch"
+version = "1.0.0"
+edition = "2024_07"
+
+# Built for Scarb 2.18.0 + Starknet Foundry 0.64.0.
+# Installation: https://docs.swmansion.com/scarb  and  https://foundry-rs.github.io/starknet-foundry
+
+[dependencies]
+starknet = "2.18.0"
+openzeppelin_access = "4.0.1"
+openzeppelin_interfaces = "2.2.0"
+openzeppelin_introspection = "4.0.1"
+openzeppelin_token = "4.0.1"
+
+[dev-dependencies]
+snforge_std = "0.64.0"
+assert_macros = "2.18.0"
+
+[[target.starknet-contract]]
+sierra = true
+casm = true
+
+[scripts]
+test = "snforge test"
+
+[tool.scarb]
+allow-prebuilt-plugins = ["snforge_std"]

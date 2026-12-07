@@ -1,0 +1,13 @@
+# Build output
+contracts/target/
+.snfoundry_cache/
+contracts/.snfoundry_cache/
+# Test tooling
+node_modules/
+dev-tests/node_modules
+dev-tests/screenshots/
+# Secrets: NEVER commit keys or seed phrases
+.env
+*.key
+*accounts*.json
+snfoundry.toml
