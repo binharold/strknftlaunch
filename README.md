@@ -8,16 +8,16 @@
 Launch ERC-721 collections in minutes with no code and no approval queue — paid strictly in **STRK**, settling straight to creators in the same transaction.
 
 <p>
-  <a href="https://binharold.github.io/strknftlaunch/"><img src="https://img.shields.io/badge/Live%20Site-binharold.github.io-d9a756?style=for-the-badge&logo=githubpages&logoColor=161005" alt="Live Site" /></a>
+  <a href="https://starkquanta.com/"><img src="https://img.shields.io/badge/Live%20Site-starkquanta.com-ec796b?style=for-the-badge" alt="Live Site" /></a>
   <a href="https://github.com/binharold/strknftlaunch/actions/workflows/pages.yml"><img src="https://img.shields.io/github/actions/workflow/status/binharold/strknftlaunch/pages.yml?branch=main&label=GitHub%20Pages&style=for-the-badge&logo=github" alt="GitHub Pages Deploy" /></a>
   <img src="https://img.shields.io/badge/Starknet-Cairo%202.18-ec796b?style=for-the-badge" alt="Starknet Cairo 2.18" />
   <img src="https://img.shields.io/badge/OpenZeppelin-4.0.1-38bdf8?style=for-the-badge" alt="OpenZeppelin Cairo 4.0.1" />
   <img src="https://img.shields.io/badge/Foundry%20Tests-105%20Passing-34d399?style=for-the-badge" alt="105 Foundry Tests" />
-  <img src="https://img.shields.io/badge/E2E%20Checks-114%2B%20Passing-34d399?style=for-the-badge" alt="114+ E2E Checks" />
+  <img src="https://img.shields.io/badge/E2E%20Checks-143%20Passing-34d399?style=for-the-badge" alt="143 E2E Checks" />
   <img src="https://img.shields.io/badge/Frontend-Zero%20Dependencies-0d1118?style=for-the-badge" alt="Zero Dependencies" />
 </p>
 
-[Live Site](https://binharold.github.io/strknftlaunch/) · [Interface Previews](#interface-previews) · [On-Chain Guarantees](#on-chain-guarantees) · [Architecture](#protocol-architecture) · [Deployment Guide](DEPLOYMENT.md) · [Security Notes](SECURITY.md)
+[Live Site](https://starkquanta.com/) · [Interface Previews](#interface-previews) · [On-Chain Guarantees](#on-chain-guarantees) · [Architecture](#protocol-architecture) · [Deployment Guide](DEPLOYMENT.md) · [Security Notes](SECURITY.md)
 
 </div>
 
@@ -25,7 +25,7 @@ Launch ERC-721 collections in minutes with no code and no approval queue — pai
 
 ## Live Site
 
-- **Production URL:** **https://binharold.github.io/strknftlaunch/**
+- **Production URL:** **https://starkquanta.com/**
 - **Zero-Build Static App:** Pure semantic HTML, vanilla CSS, self-hosted fonts, and zero-dependency ES modules (`site/`), protected by a strict `Content-Security-Policy` with zero `innerHTML` usage and zero third-party scripts.
 - **Preview Mode vs. Live Mode:** Controlled solely via [`site/config.js`](site/config.js).
   - When `factoryAddress` is empty (`""`), the site automatically runs in **Preview Mode** so visitors can inspect the UI, walk through the 5-step collection launch wizard, and review the on-chain rules before contracts are deployed.

@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
-    <loc>https://binharold.github.io/strknftlaunch/</loc>
+    <loc>https://starkquanta.com/</loc>
     <priority>1.0</priority>
   </url>
   <url>
-    <loc>https://binharold.github.io/strknftlaunch/create.html</loc>
+    <loc>https://starkquanta.com/create.html</loc>
     <priority>0.9</priority>
   </url>
   <url>
-    <loc>https://binharold.github.io/strknftlaunch/tools.html</loc>
+    <loc>https://starkquanta.com/tools.html</loc>
     <priority>0.8</priority>
   </url>
 </urlset>
