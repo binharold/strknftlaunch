@@ -6,13 +6,20 @@
   <meta http-equiv="Content-Security-Policy"
         content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; connect-src https:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="strict-origin-when-cross-origin">
-  <title>Launch a collection — {platform}</title>
+  <title>Launch a collection — STRK NFT Launch</title>
   <meta name="description" content="Launch your ERC-721 collection on Starknet in a few minutes. Paid STRK mints only.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Launch a collection — STRK NFT Launch">
+  <meta property="og:description" content="Launch your ERC-721 collection on Starknet in a few minutes. Paid STRK mints only.">
+  <meta property="og:image" content="https://binharold.github.io/strknftlaunch/assets/og-cover.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://binharold.github.io/strknftlaunch/assets/og-cover.png">
   <meta name="theme-color" content="#07090e">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <a class="skip-link" href="#main">Skip to content</a>
   <header class="topbar">
     <div class="topbar-inner">
       <a class="brand" href="index.html" aria-label="Home">
@@ -29,11 +36,11 @@
     </div>
   </header>
 
-  <main class="section">
+  <main class="section" id="main">
     <div class="section-head">
       <div>
         <span class="eyebrow">Launch</span>
-        <h2>Launch a collection</h2>
+        <h1>Launch a collection</h1>
         <p>Fill in the form, sign one transaction, and your collection contract is deployed and listed right away. You own it; nobody else can change it.</p>
       </div>
     </div>
@@ -43,7 +50,7 @@
       <span class="icon">✓</span>
       <div>
         <b>Your collection is live!</b>
-        <p>Contract: <span class="mono break" id="newAddress"></span></p>
+        <p>Contract: <span class="addr-cell"><span class="mono break" id="newAddress"></span><button class="btn-copy" id="copyNewAddr" type="button" aria-label="Copy contract address">Copy</button></span></p>
         <div class="row-wrap">
           <a class="btn btn-primary btn-sm" id="viewLink">Open the mint page</a>
           <a class="btn btn-ghost btn-sm" id="manageLink">Manage collection</a>
@@ -203,6 +210,7 @@
             <div><span>Buyer pays</span><b id="pvPay">—</b></div>
             <div><span>Platform fee (<span id="pvFeePct">5%</span>)</span><b id="pvFee">—</b></div>
             <div class="total"><span>You receive</span><b id="pvYou">—</b></div>
+            <div class="split-bar" aria-hidden="true"><span class="split-creator" id="pvSplitCreator"></span><span class="split-fee" id="pvSplitFee"></span></div>
           </div>
           <p class="small muted" id="feeHint">The fee is fixed into your collection when it launches. Launching costs only the Starknet network fee.</p>
         </div>
@@ -220,7 +228,7 @@
 
   <footer>
     <div class="footer-inner">
-      <span>© <span id="year"></span> <span data-platform-name>STRK NFT Launch</span> · Built on Starknet</span>
+      <span class="footer-brand"><img class="brand-mark" src="assets/favicon.svg" width="20" height="20" alt=""><span>© <span id="year"></span> <span data-platform-name>STRK NFT Launch</span> · Built on Starknet</span></span>
       <span>Factory: <a id="factoryLink" class="mono" target="_blank" rel="noopener noreferrer">—</a></span>
       <div class="footer-links">
         <a href="index.html#rules">Rules</a>

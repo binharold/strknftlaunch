@@ -82,7 +82,7 @@
     const link = (a) => el("a", { href: LP.explorerContract(a), target: "_blank", rel: "noopener noreferrer", text: a });
     const metaState = i.frozen ? "Revealed · frozen forever" : i.revealed ? "Revealed (can still change)" : "Hidden until reveal";
     const rows = [
-      ["Contract", link(address)],
+      ["Contract", el("span", { className: "addr-cell" }, link(address), LP.copyButton(address))],
       ["Creator", link(st.entry.creator)],
       ["Current owner", link(i.owner)],
       ["Payout wallet", link(i.treasury)],
@@ -191,6 +191,9 @@
       $("bdFee").textContent = LP.fmtToken(fee);
       $("bdFeePct").textContent = LP.fmtBps(i.feeBps);
       $("bdPay").textContent = LP.fmtToken(total);
+      const feePct = Math.max(0, Math.min(100, i.feeBps / 100));
+      if ($("bdSplitCreator")) $("bdSplitCreator").style.width = (100 - feePct) + "%";
+      if ($("bdSplitFee")) $("bdSplitFee").style.width = feePct + "%";
     }
 
     const w = LP.wallet;

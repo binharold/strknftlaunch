@@ -821,13 +821,55 @@
     return entry.verified ? chip("✓ Verified", "verified") : chip("Unverified", "warn");
   }
 
+  async function copyText(value) {
+    const str = String(value || "");
+    if (!str) return false;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(str);
+        return true;
+      }
+    } catch (_) {}
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = str;
+      ta.setAttribute("readonly", "");
+      ta.className = "sr-copy-buffer";
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand("copy");
+      ta.remove();
+      return ok;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function copyButton(value, label = "Copy") {
+    let timer = 0;
+    const btn = el("button", { type: "button", className: "btn-copy", "aria-label": "Copy address", text: label });
+    btn.addEventListener("click", async () => {
+      const ok = await copyText(value);
+      if (ok) {
+        btn.textContent = "Copied";
+        btn.classList.add("is-copied");
+        clearTimeout(timer);
+        timer = setTimeout(() => { btn.textContent = label; btn.classList.remove("is-copied"); }, 1600);
+        toast("Copied to clipboard.", "ok");
+      } else {
+        toast("Could not copy to clipboard.", "err");
+      }
+    });
+    return btn;
+  }
+
   // ------------------------------------------------------------------
   // Shared page chrome
   // ------------------------------------------------------------------
   function renderWalletButton() {
     const b = $("walletBtn");
     if (!b) return;
-    if (!wallet.account) { b.textContent = "Connect wallet"; b.classList.remove("connected"); return; }
+    if (!wallet.account) { b.textContent = "Connect wallet"; b.classList.remove("connected", "bad"); return; }
     b.textContent = wallet.chainOk ? "● " + short(wallet.account) : "Wrong network";
     b.classList.add("connected");
     b.classList.toggle("bad", !wallet.chainOk);
@@ -836,6 +878,9 @@
   function initChrome() {
     document.querySelectorAll("[data-platform-name]").forEach((n) => { n.textContent = platformName; });
     if (document.title.includes("{platform}")) document.title = document.title.replace("{platform}", platformName);
+    else if (platformName !== "STRK NFT Launch" && document.title.includes("STRK NFT Launch")) {
+      document.title = document.title.replace("STRK NFT Launch", platformName);
+    }
     const badge = $("networkBadge");
     if (badge) {
       badge.textContent = network === "sepolia" ? "SEPOLIA" : "MAINNET";
@@ -886,6 +931,6 @@
     fmtCountdown, fmtDate,
     httpCandidates, fetchJson, parseDataJson, jsonDataUri, parseCollectionMeta, parseTokenMeta, setImage, monogram,
     wallet, onWallet, openWalletDialog, connect, ensureReady, switchChain, invoke, waitForReceipt, friendlyRevert, runTx,
-    setStatus, toast, confirmDialog, chip, trustChip, initChrome,
+    setStatus, toast, confirmDialog, chip, trustChip, copyText, copyButton, initChrome,
   });
 })();

@@ -158,6 +158,9 @@
     $("pvStatus").textContent = c.start ? "Starts " + LP.fmtDate(c.start) : "Live at launch";
     const fee = platform ? platform.feeBps : 500;
     $("pvFeePct").textContent = LP.fmtBps(fee);
+    const feePct = Math.max(0, Math.min(100, fee / 100));
+    if ($("pvSplitCreator")) $("pvSplitCreator").style.width = (100 - feePct) + "%";
+    if ($("pvSplitFee")) $("pvSplitFee").style.width = feePct + "%";
     if (!c.errors.Price) {
       const f = (c.price * BigInt(fee)) / 10000n;
       $("pvPay").textContent = LP.fmtToken(c.price);
@@ -276,6 +279,24 @@
       refresh();
     });
     form.addEventListener("submit", submit);
+    const copyBtn = $("copyNewAddr");
+    if (copyBtn) {
+      let copyTimer = 0;
+      copyBtn.addEventListener("click", async () => {
+        const addr = $("newAddress").textContent.trim();
+        if (!addr) return;
+        const ok = await LP.copyText(addr);
+        if (ok) {
+          copyBtn.textContent = "Copied";
+          copyBtn.classList.add("is-copied");
+          clearTimeout(copyTimer);
+          copyTimer = setTimeout(() => { copyBtn.textContent = "Copy"; copyBtn.classList.remove("is-copied"); }, 1600);
+          LP.toast("Contract address copied.", "ok");
+        } else {
+          LP.toast("Could not copy address.", "err");
+        }
+      });
+    }
     refresh();
     if (LP.factory) {
       LP.loadPlatform().then((p) => {

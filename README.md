@@ -1,132 +1,184 @@
+<div align="center">
+
+<img src="previews/banner.png" alt="STRK NFT Launch — Starknet NFT Launchpad" width="100%" />
+
 # STRK NFT Launch
 
-A permissionless NFT launchpad for **Starknet**. Anyone can launch an ERC-721 collection in a few minutes, with no code and no approval queue. Every mint is **paid in STRK** and settles straight to the creator's wallet in the same transaction, with a small platform fee taken on the way.
+**A permissionless, zero-custody NFT launchpad on Starknet.**  
+Launch ERC-721 collections in minutes with no code and no approval queue — paid strictly in **STRK**, settling straight to creators in the same transaction.
 
-- **Site:** https://binharold.github.io/strknftlaunch/ (after GitHub Pages is enabled; see [DEPLOYMENT.md](DEPLOYMENT.md))
-- **Contracts:** Cairo 2.18 · OpenZeppelin Cairo 4.0.1 · 105 Starknet Foundry tests
-- **Site:** static HTML/CSS/JS, no build step, no dependencies, strict Content-Security-Policy
+<p>
+  <a href="https://binharold.github.io/strknftlaunch/"><img src="https://img.shields.io/badge/Live%20Site-binharold.github.io-d9a756?style=for-the-badge&logo=githubpages&logoColor=161005" alt="Live Site" /></a>
+  <a href="https://github.com/binharold/strknftlaunch/actions/workflows/pages.yml"><img src="https://img.shields.io/github/actions/workflow/status/binharold/strknftlaunch/pages.yml?branch=main&label=GitHub%20Pages&style=for-the-badge&logo=github" alt="GitHub Pages Deploy" /></a>
+  <img src="https://img.shields.io/badge/Starknet-Cairo%202.18-ec796b?style=for-the-badge" alt="Starknet Cairo 2.18" />
+  <img src="https://img.shields.io/badge/OpenZeppelin-4.0.1-38bdf8?style=for-the-badge" alt="OpenZeppelin Cairo 4.0.1" />
+  <img src="https://img.shields.io/badge/Foundry%20Tests-105%20Passing-34d399?style=for-the-badge" alt="105 Foundry Tests" />
+  <img src="https://img.shields.io/badge/E2E%20Checks-114%2B%20Passing-34d399?style=for-the-badge" alt="114+ E2E Checks" />
+  <img src="https://img.shields.io/badge/Frontend-Zero%20Dependencies-0d1118?style=for-the-badge" alt="Zero Dependencies" />
+</p>
 
-| Home | Collection page |
-|---|---|
-| ![Home](previews/home-desktop.jpg) | ![Collection](previews/collection-desktop.jpg) |
-| **Launch a collection** | **Creator panel** |
-| ![Launch](previews/create-desktop.jpg) | ![Creator panel](previews/manage-desktop.jpg) |
-| **Platform admin** | **Mobile** |
-| ![Platform admin](previews/platform-desktop.jpg) | <img src="previews/home-mobile.jpg" width="200" alt="Home on mobile"> <img src="previews/collection-mobile.jpg" width="200" alt="Collection on mobile"> |
+[Live Site](https://binharold.github.io/strknftlaunch/) · [Interface Previews](#interface-previews) · [On-Chain Guarantees](#on-chain-guarantees) · [Architecture](#protocol-architecture) · [Deployment Guide](DEPLOYMENT.md) · [Security Notes](SECURITY.md)
+
+</div>
 
 ---
 
-## Rules (enforced on-chain)
+## Live Site
 
-These are not site settings; the contracts refuse anything else.
+- **Production URL:** **https://binharold.github.io/strknftlaunch/**
+- **Zero-Build Static App:** Pure semantic HTML, vanilla CSS, self-hosted fonts, and zero-dependency ES modules (`site/`), protected by a strict `Content-Security-Policy` with zero `innerHTML` usage and zero third-party scripts.
+- **Preview Mode vs. Live Mode:** Controlled solely via [`site/config.js`](site/config.js).
+  - When `factoryAddress` is empty (`""`), the site automatically runs in **Preview Mode** so visitors can inspect the UI, walk through the 5-step collection launch wizard, and review the on-chain rules before contracts are deployed.
+  - Once you deploy [`LaunchpadFactory`](contracts/src/launchpad_factory.cairo) and paste its address into `site/config.js`, pushing to `main` automatically deploys the live dApp via GitHub Pages.
 
-1. **Paid mints only, in STRK.** The mint price must be greater than 0. There is no free mint, no airdrop and no allowlist: the creator pays to mint like everyone else.
-2. **Platform fee is fixed at launch.** Each collection stores the fee that applied when it was created (5% by default). Changing the platform fee later only affects *new* collections. The fee can never exceed **10%**.
-3. **The fee is part of the price, not on top.** A buyer pays exactly `price × quantity`; the creator receives that minus the fee.
-4. **Supply can only go down.** A creator can reduce the max supply (never below what is already minted) but never increase it.
-5. **Royalty is capped at 10%** (ERC-2981, for marketplaces that honor it).
-6. **Metadata can be frozen forever.** After `freeze_metadata`, nobody (not the creator, not the platform) can change the token URIs again.
+---
 
-## How it works
+## Interface Previews
 
-```
-                 create_collection(params)
-   Creator ───────────────────────────────────► LaunchpadFactory
-                                                  │  validates params, deploys
-                                                  ▼
-                                            LaunchCollection  (creator = owner)
-                                                  │
-   Buyer ── approve(STRK, exact amount) + mint(qty) ──┘
-                                                  │ transfer_from(buyer → platform treasury, fee)
-                                                  │ transfer_from(buyer → creator treasury, rest)
-                                                  ▼
-                                               NFTs #1, #2, … to the buyer
-```
+| Explore & Discovery | Collection Mint Page |
+| :---: | :---: |
+| ![Home](previews/home-desktop.jpg) | ![Collection](previews/collection-desktop.jpg) |
+| **5-Step Launch Wizard** | **Creator Management Panel** |
+| ![Launch](previews/create-desktop.jpg) | ![Creator panel](previews/manage-desktop.jpg) |
+| **Platform Admin Dashboard** | **Responsive Mobile Views** |
+| ![Platform admin](previews/platform-desktop.jpg) | <img src="previews/home-mobile.jpg" width="190" alt="Home on mobile" /> <img src="previews/collection-mobile.jpg" width="190" alt="Collection on mobile" /> |
 
-### `LaunchpadFactory` (one per platform)
-- `create_collection(params)` - anyone can call it. It deploys a new `LaunchCollection` owned by the caller and lists it in the on-chain registry immediately.
-- Registry views: `collection_count`, `collection_at`, `collections_page`, `creator_collection_at`, `is_collection`, `collection_entry`, `platform_info`.
-- Platform owner only: `set_platform_fee_bps` (≤ 10%, new collections only), `set_platform_treasury`, `set_verified` (badge), `set_hidden` (removes scams from the site), `set_creation_paused` (emergency switch against spam).
-- The platform has **no power over collections**: it cannot mint, move funds, change prices or edit metadata.
+---
 
-### `LaunchCollection` (one per launched collection)
-- ERC-721 + ERC-2981 + SRC5, two-step ownership.
-- `mint(quantity)`: checks that the sale is active, that the start time has passed, and the per-transaction limit (20), the wallet limit and the supply. Then it mints and collects payment.
-- Creator only:
-  - Sale: `set_sale_active`, `set_mint_start`.
-  - Price and limits: `set_mint_price` (> 0), `set_max_per_wallet`, `reduce_max_supply`.
-  - Payouts: `set_treasury`, `set_royalty`.
-  - Metadata: `set_contract_uri`, `set_unrevealed_uri`, `reveal`, `freeze_metadata`.
-- `launch_info()` returns everything the site needs in one call, including the chain's current timestamp (so countdowns do not depend on the visitor's clock).
-- Token metadata:
-  - Before reveal, every token returns the same placeholder JSON.
-  - After `reveal(base_uri)`, token `N` returns `base_uri + N`. For example, `ipfs://<CID>/` + `7`. Files are named `1`, `2`, `3`, … with no `.json` extension.
+## Key Features
 
-## Site pages
+### For Creators
+- **Permissionless Deployment:** Anyone can deploy an independent [`LaunchCollection`](contracts/src/launch_collection.cairo) owned solely by their wallet — no whitelist or manual review needed to go live.
+- **Instant Revenue Settlement:** Every mint routes the creator share straight to the payout wallet in the same transaction; the contract never holds funds.
+- **On-Chain Collection Profile:** Store collection description, avatar, banner, website, X, and Discord metadata directly on-chain (`data:` URI JSON) without relying on a backend.
+- **Pre-Reveal & Irreversible Freeze:** Launch with shared placeholder metadata to prevent rarity sniping, reveal with `ipfs://<CID>/` when ready, and permanently lock metadata via `freeze_metadata`.
+- **Live Controls:** Pause/resume sales, schedule a launch timestamp, adjust mint price (`> 0`), update wallet limits, change payout address/royalty (`<= 10%`), or reduce max supply.
 
-| Page | What it does |
-|---|---|
-| `index.html` | Explore collections (all / live / upcoming / ended, *Verified only* filter, search by name or address), featured strip, rules, FAQ |
-| `collection.html?c=0x…` | Mint page: profile, live countdown, quantity picker, fee breakdown, exact-amount approve + mint in one transaction, on-chain gallery (All / Mine) |
-| `create.html` | 5-step launch form with live preview and per-mint breakdown; the profile (description, images, links) is stored on-chain as a `data:` JSON |
-| `manage.html` | Creator panel: pause/resume, start time, price, wallet limit, reduce supply, payout wallet, royalty, placeholder, reveal, freeze, profile |
-| `platform.html` | Platform admin: fee for new collections, treasury, pause new launches, verify / remove collections |
+### For Collectors
+- **One-Transaction Minting:** Bundles an **exact-amount** STRK `approve` (`price * quantity`, never unlimited allowances) and `mint(quantity)` into a single Starknet wallet multicall.
+- **Chain-Synced Countdowns:** Countdown timers derive directly from the Starknet block timestamp returned by `launch_info()`, preventing local clock skew.
+- **On-Chain Gallery & Inspector:** Browse all minted tokens or filter by **Mine**, inspect token attributes and on-chain ownership, and verify contract addresses with one-click copy.
+- **Explicit Trust Signals:** Clear `Verified`, `Unverified`, and `Removed` badges protect buyers against copycats while keeping underlying Starknet contracts unstoppable.
 
-Trust model on the site:
-- **Unverified** collections show a warning. Anyone can launch, so anyone can copy a name or artwork.
-- **Verified** means the platform owner checked the creator's identity on their official channels.
-- **Removed** collections disappear from lists, and minting through the site is disabled.
+---
 
-The site only works with collections that the factory registry knows, that are not hidden, and whose payment token is STRK.
+## On-Chain Guarantees
 
-Admin panels deliberately do **not** offer ownership transfer or renounce.
+These constraints are enforced inside Cairo smart contracts — neither creators nor the platform owner can override them.
 
-## Repository layout
+| Guarantee | Enforcement Rule |
+| :--- | :--- |
+| **Paid STRK Mints Only** | `mint_price` must always be `> 0` and settled exclusively in the factory-locked STRK token. |
+| **No Free Mint / No Airdrop** | There is no `owner_mint` or airdrop entry point. Creators pay the exact same mint price as collectors. |
+| **Locked Fee (`<= 10%`)** | Each collection snapshots `platform_fee_bps` (`500` = 5% default, max `1000` = 10%) at creation. Later platform fee updates only affect *new* collections. |
+| **Fee-Inclusive Pricing** | Collectors pay `price * quantity`. The platform fee is deducted from that total, not added on top. |
+| **Supply Can Only Decrease** | Creators can lower `max_supply` (down to `total_minted`) via `reduce_max_supply`, but can never raise it. |
+| **Royalty Capped at 10%** | ERC-2981 default royalty cannot exceed `1000` bps (`10%`), enforced in both constructor and `set_royalty`. |
+| **Zero Contract Custody** | Payments transfer atomically from buyer to platform treasury and creator treasury during `mint`. Contracts hold `0` STRK. |
+| **Non-Upgradeable Contracts** | Neither `LaunchpadFactory` nor `LaunchCollection` contains proxy/upgrade hooks; two-step ownership protects admin transfers. |
 
-```
-contracts/              Cairo contracts (Scarb package "strknftlaunch")
-  src/launchpad_factory.cairo
-  src/launch_collection.cairo
-  src/mocks.cairo       MockSTRK, used by tests only (never deployed)
-  tests/test_launchpad.cairo
-site/                   The website (deployed as-is)
-  config.js             The only file to edit before going live
-dev-tests/              End-to-end tests of the site (fake chain, wallet and IPFS)
-previews/               Screenshots used in this README
-.github/workflows/      GitHub Pages deployment of ./site
+---
+
+## Protocol Architecture
+
+```mermaid
+flowchart LR
+    Creator["Creator Wallet"] -->|"create_collection(params)"| Factory["LaunchpadFactory (On-Chain Registry)"]
+    Factory -->|"deploy_syscall + snapshot fee_bps"| Collection["LaunchCollection (ERC-721 + ERC-2981)"]
+    Buyer["Collector Wallet"] -->|"approve(exact STRK) + mint(qty)"| Collection
+    Collection -->|"platform_fee (<= 10%)"| PlatformTreasury["Platform Treasury"]
+    Collection -->|"creator_share (90%+)"| CreatorTreasury["Creator Payout Wallet"]
+    Collection -->|"mint tokens #1..#N"| Buyer
 ```
 
-## Development
+### `LaunchpadFactory` ([`launchpad_factory.cairo`](contracts/src/launchpad_factory.cairo))
+- **`create_collection(params)`** — Validates parameters, deploys a deterministic `LaunchCollection` owned by `caller`, and indexes it immediately.
+- **Paginated Registry Views** — `collection_count`, `collection_at`, `collections_page`, `creator_collection_count`, `creator_collection_at`, `is_collection`, `collection_entry`, `platform_info`.
+- **Platform Admin (Scoped)** — `set_platform_fee_bps` (new collections only), `set_platform_treasury`, `set_verified`, `set_hidden`, `set_creation_paused`. **Zero power over existing collections**: cannot mint, move funds, change prices, or edit metadata.
 
-### Contracts
+### `LaunchCollection` ([`launch_collection.cairo`](contracts/src/launch_collection.cairo))
+- **Standards:** OpenZeppelin Cairo `4.0.1` ERC-721, ERC-2981, SRC5, and `OwnableTwoStep`.
+- **Batch Minting:** `mint(quantity)` checks `sale_active`, `mint_start`, per-tx cap (`20`), `max_per_wallet`, and `max_supply` before sequential minting (`#1..max_supply`) and atomic STRK payout splitting.
+- **Single-Call State Read:** `launch_info()` returns supply, price, token, sale flags, chain `now`, fee, royalty, owner, treasury, and factory in one RPC call.
+- **Metadata Lifecycle:** Returns `unrevealed_uri` prior to reveal; after `reveal(base_uri)` (requiring a trailing `/`), token `N` resolves to `base_uri + N` (e.g., `ipfs://<CID>/7`, files named `1`, `2`, `3`… with no `.json` extension). Calling `freeze_metadata()` locks URIs permanently.
 
-Requires [Scarb](https://docs.swmansion.com/scarb) 2.18.0 and [Starknet Foundry](https://foundry-rs.github.io/starknet-foundry) 0.64.0.
+---
+
+## Pages & Trust Model
+
+| Page | Purpose |
+| :--- | :--- |
+| [`index.html`](site/index.html) | Explore collections (`All` / `Live` / `Upcoming` / `Sold out`, *Verified only* toggle, search by name or `0x` address), featured spotlight, protocol telemetry, rules, and FAQ |
+| [`collection.html`](site/collection.html) | Collection profile, live chain countdown, quantity picker, live creator/fee split bar, exact-amount `approve + mint` multicall, and on-chain NFT gallery (`All` / `Mine`) |
+| [`create.html`](site/create.html) | 5-step launch wizard with live card & payout preview, strict field validation matching Cairo checks, and on-chain profile encoding |
+| [`manage.html`](site/manage.html) | Creator control panel: pause/resume, schedule start, update price/wallet limits, reduce max supply, update payout/royalty, reveal & freeze metadata, edit profile |
+| [`platform.html`](site/platform.html) | Platform owner dashboard: adjust fee for future collections, set platform treasury, toggle launch pause, verify or hide collections |
+
+**Trust Enforcement on the Frontend:**
+- **Verified:** Platform owner confirmed creator identity on official channels.
+- **Unverified:** Displayed with an explicit warning banner — permissionless deployment means anyone can copy names or artwork.
+- **Removed:** Hidden from discovery lists and blocked from minting on this UI (on-chain contract remains immutable).
+- The site refuses to interact with any address not registered in `LaunchpadFactory` (`is_collection`) or using any payment token other than STRK.
+- Admin panels deliberately omit ownership transfer and renounce actions.
+
+---
+
+## Quick Start & Testing
+
+### 1. Local Static Preview
+No build step or bundler is required:
+
+```bash
+python3 -m http.server -d site 8080
+```
+
+Then open `http://localhost:8080`.
+
+### 2. Smart Contracts (Scarb + Starknet Foundry)
+Requires [Scarb](https://docs.swmansion.com/scarb) `2.18.0` and [Starknet Foundry](https://foundry-rs.github.io/starknet-foundry) `0.64.0`:
 
 ```bash
 cd contracts
-scarb --release build     # Sierra + CASM in target/release
-snforge test              # 105 tests
+scarb --release build     # Compiles Sierra + CASM to target/release/
+snforge test              # Runs 105 Starknet Foundry unit & integration tests
 ```
 
-### Site
-
-No build step: open `site/index.html` through any static server, for example `python3 -m http.server -d site 8080`.
-
-End-to-end tests (114 checks): Playwright drives every page against a fake Starknet node, a fake wallet and a fake IPFS gateway. The calldata the site sends is cross-checked against starknet.js encoding with the real compiled ABIs.
+### 3. End-to-End Site Tests (Playwright + starknet.js)
+Playwright exercises every page against a mocked Starknet RPC node, wallet provider, and IPFS gateway while validating selectors and calldata encoding:
 
 ```bash
 cd contracts && scarb --release build && cd ..
 cd dev-tests && npm install && npx playwright install chromium && node site-test.mjs
 ```
 
-## Deploying
+---
 
-See **[DEPLOYMENT.md](DEPLOYMENT.md)**: declare the two classes, deploy the factory, put its address in `site/config.js`, and enable GitHub Pages. Test everything on Sepolia first.
+## Deployment & Security
+
+- **Deploying to Sepolia / Mainnet:** Follow **[DEPLOYMENT.md](DEPLOYMENT.md)** to declare both contract classes with `sncast`, deploy `LaunchpadFactory`, update `factoryAddress` in [`site/config.js`](site/config.js), and publish live via GitHub Pages.
+- **Security Posture:** Review **[SECURITY.md](SECURITY.md)** for contract safety invariants, CSP architecture, known limitations, and operational checklists. *Note: contracts are thoroughly tested but have not undergone a formal third-party audit.*
+
+---
+
+## Repository Structure
+
+```text
+contracts/                  Cairo 2.18 contracts (Scarb package "strknftlaunch")
+  src/launchpad_factory.cairo
+  src/launch_collection.cairo
+  src/mocks.cairo           MockSTRK for Foundry tests only
+  tests/test_launchpad.cairo
+site/                       Static frontend published directly to GitHub Pages
+  config.js                 Network, factoryAddress, RPCs, IPFS gateways & links
+  assets/                   Self-hosted WOFF2 fonts, favicon, grain & OG cover
+dev-tests/                  Playwright + starknet.js end-to-end test suite
+previews/                   Hero banner and UI screenshots
+.github/workflows/pages.yml Automated GitHub Pages deployment workflow
+```
+
+---
 
 ## Credits
 
-Fonts: Space Grotesk, Plus Jakarta Sans and JetBrains Mono, all under the SIL Open Font License 1.1, self-hosted in `site/assets/fonts`.
-
-## Security
-
-See **[SECURITY.md](SECURITY.md)**. The contracts have an extensive test suite but have **not been audited**.
+- **Smart Contracts:** OpenZeppelin Contracts for Cairo `4.0.1`
+- **Typography:** Space Grotesk, Plus Jakarta Sans, and JetBrains Mono (SIL Open Font License 1.1, self-hosted in `site/assets/fonts`)

@@ -113,7 +113,7 @@
     $("mChips").replaceChildren(LP.trustChip(st.entry), LP.chip(LP.STATUS_LABEL[status], status));
     $("pageLink").href = "collection.html?c=" + address;
     const rows = [
-      ["Contract", address],
+      ["Contract", el("span", { className: "addr-cell" }, el("span", { text: address }), LP.copyButton(address))],
       ["Owner", i.owner],
       ["Minted", `${i.minted} / ${i.supply}`],
       ["Price", LP.fmtToken(i.price)],
@@ -121,7 +121,7 @@
       ["Royalty", LP.fmtBps(st.royalty ? st.royalty.bps : i.royaltyBps)],
       ["Mint start", i.mintStart ? LP.fmtDate(i.mintStart) : "At launch"],
     ];
-    $("overview").replaceChildren(...rows.flatMap(([k, v]) => [el("dt", { text: k }), el("dd", { text: v })]));
+    $("overview").replaceChildren(...rows.flatMap(([k, v]) => [el("dt", { text: k }), v instanceof Node ? el("dd", null, v) : el("dd", { text: v })]));
     $("saleState").textContent = LP.STATUS_LABEL[status] + (i.saleActive ? "" : " (paused by you)");
     $("pauseBtn").hidden = !i.saleActive;
     $("resumeBtn").hidden = i.saleActive;

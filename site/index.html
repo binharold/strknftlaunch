@@ -6,15 +6,23 @@
   <meta http-equiv="Content-Security-Policy"
         content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; connect-src https:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="strict-origin-when-cross-origin">
-  <title>{platform} — NFT launchpad on Starknet</title>
+  <title>STRK NFT Launch — NFT launchpad on Starknet</title>
   <meta name="description" content="Launch or mint ERC-721 collections on Starknet. Paid STRK mints only, settled straight to the creator in one transaction.">
-  <meta property="og:title" content="NFT launchpad on Starknet">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://binharold.github.io/strknftlaunch/">
+  <meta property="og:title" content="STRK NFT Launch — NFT launchpad on Starknet">
   <meta property="og:description" content="Anyone can launch an NFT collection on Starknet. Paid STRK mints only, no free mints, transparent 5% platform fee.">
+  <meta property="og:image" content="https://binharold.github.io/strknftlaunch/assets/og-cover.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="STRK NFT Launch — NFT launchpad on Starknet">
+  <meta name="twitter:description" content="Launch or mint ERC-721 collections on Starknet. Paid STRK mints only, settled straight to the creator in one transaction.">
+  <meta name="twitter:image" content="https://binharold.github.io/strknftlaunch/assets/og-cover.png">
   <meta name="theme-color" content="#07090e">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <a class="skip-link" href="#main">Skip to content</a>
   <header class="topbar">
     <div class="topbar-inner">
       <a class="brand" href="index.html" aria-label="Home">
@@ -31,9 +39,9 @@
     </div>
   </header>
 
-  <main>
+  <main id="main">
     <section class="hero">
-      <div>
+      <div class="hero-copy">
         <p class="kicker">Starknet NFT launchpad · STRK mints</p>
         <h1>Launch your NFT collection on <span class="accent">Starknet</span>.</h1>
         <p class="lead">Anyone can launch an ERC-721 collection in a few minutes, with no code and no approval queue. Every mint is paid in STRK and settles straight to the creator's wallet in the same transaction.</p>
@@ -41,9 +49,17 @@
           <a class="btn btn-primary btn-lg" href="create.html">Launch a collection</a>
           <a class="btn btn-ghost btn-lg" href="#explore">Explore drops</a>
         </div>
+        <ul class="hero-proof" aria-label="Protocol guarantees">
+          <li>ERC-721 + ERC-2981</li>
+          <li>Zero contract custody</li>
+          <li>Non-upgradeable Cairo</li>
+        </ul>
       </div>
-      <aside class="hero-card" aria-label="Platform at a glance">
-        <h3>Platform at a glance</h3>
+      <aside class="hero-card" aria-label="Protocol telemetry">
+        <div class="hero-card-head">
+          <h3>Protocol telemetry</h3>
+          <span class="protocol-tag">STRK · ERC-721</span>
+        </div>
         <div class="stats">
           <div class="stat"><b id="statCount">—</b><span>Collections launched</span></div>
           <div class="stat"><b id="statFee">5%</b><span>Platform fee per mint</span></div>
@@ -82,6 +98,11 @@
       </div>
       <div class="grid" id="grid"></div>
       <p class="msg" id="msg" hidden></p>
+      <div class="prelaunch-actions" id="prelaunchActions" hidden>
+        <a class="btn btn-primary" href="create.html">Preview Launch Wizard</a>
+        <a class="btn btn-ghost" href="#rules">Read On-Chain Rules</a>
+        <a class="btn btn-ghost" href="https://github.com/binharold/strknftlaunch/blob/main/DEPLOYMENT.md" target="_blank" rel="noopener noreferrer">Deployment Guide ↗</a>
+      </div>
       <div class="more"><button class="btn btn-ghost" id="moreBtn" type="button" hidden>Load more</button></div>
     </section>
 
@@ -159,7 +180,7 @@
 
   <footer>
     <div class="footer-inner">
-      <span>© <span id="year"></span> <span data-platform-name>STRK NFT Launch</span> · Built on Starknet</span>
+      <span class="footer-brand"><img class="brand-mark" src="assets/favicon.svg" width="20" height="20" alt=""><span>© <span id="year"></span> <span data-platform-name>STRK NFT Launch</span> · Built on Starknet</span></span>
       <span>Factory: <a id="factoryLink" class="mono" target="_blank" rel="noopener noreferrer">—</a></span>
       <div class="footer-links">
         <a href="index.html#rules">Rules</a>

@@ -6,13 +6,20 @@
   <meta http-equiv="Content-Security-Policy"
         content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; connect-src https:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="strict-origin-when-cross-origin">
-  <title>Collection — {platform}</title>
+  <title>Collection — STRK NFT Launch</title>
   <meta name="description" content="Mint this collection on Starknet with STRK.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Collection — STRK NFT Launch">
+  <meta property="og:description" content="Mint this ERC-721 collection on Starknet with STRK. Settled directly to the creator in one transaction.">
+  <meta property="og:image" content="https://binharold.github.io/strknftlaunch/assets/og-cover.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://binharold.github.io/strknftlaunch/assets/og-cover.png">
   <meta name="theme-color" content="#07090e">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <a class="skip-link" href="#main">Skip to content</a>
   <header class="topbar">
     <div class="topbar-inner">
       <a class="brand" href="index.html" aria-label="Home">
@@ -29,7 +36,7 @@
     </div>
   </header>
 
-  <main>
+  <main id="main">
     <div class="profile">
       <div id="banners"></div>
       <div class="media banner-img empty" id="bannerMedia"><img id="bannerImg" alt=""></div>
@@ -58,8 +65,10 @@
             <span class="muted">Price per NFT</span>
             <b id="price">—</b>
           </div>
-          <div class="c-meta"><span>Minted</span><span class="mono" id="mintedText">— / —</span></div>
-          <div class="progress" role="progressbar" aria-label="Minted" aria-valuemin="0" aria-valuemax="100" id="progressBar"><span id="progressFill"></span></div>
+          <div class="mint-progress-block">
+            <div class="c-meta"><span>Minted</span><span class="mono" id="mintedText">— / —</span></div>
+            <div class="progress" role="progressbar" aria-label="Minted" aria-valuemin="0" aria-valuemax="100" id="progressBar"><span id="progressFill"></span></div>
+          </div>
 
           <div class="mint-row">
             <div class="qty">
@@ -72,9 +81,10 @@
 
           <div class="breakdown" aria-label="Payment breakdown">
             <div><span>Price × <span id="bdQty">1</span></span><b id="bdTotal">—</b></div>
-            <div><span>to the creator</span><b id="bdCreator">—</b></div>
-            <div><span>platform fee (<span id="bdFeePct">—</span>, included)</span><b id="bdFee">—</b></div>
+            <div><span>Creator share</span><b id="bdCreator">—</b></div>
+            <div><span>Platform fee (<span id="bdFeePct">—</span>, included)</span><b id="bdFee">—</b></div>
             <div class="total"><span>You pay (+ network fee)</span><b id="bdPay">—</b></div>
+            <div class="split-bar" aria-hidden="true"><span class="split-creator" id="bdSplitCreator"></span><span class="split-fee" id="bdSplitFee"></span></div>
           </div>
           <p class="small muted" id="walletLine"></p>
           <p class="status" id="mintStatus" role="status" aria-live="polite"></p>
@@ -139,7 +149,7 @@
 
   <footer>
     <div class="footer-inner">
-      <span>© <span id="year"></span> <span data-platform-name>STRK NFT Launch</span> · Built on Starknet</span>
+      <span class="footer-brand"><img class="brand-mark" src="assets/favicon.svg" width="20" height="20" alt=""><span>© <span id="year"></span> <span data-platform-name>STRK NFT Launch</span> · Built on Starknet</span></span>
       <span>Factory: <a id="factoryLink" class="mono" target="_blank" rel="noopener noreferrer">—</a></span>
       <div class="footer-links">
         <a href="index.html#rules">Rules</a>

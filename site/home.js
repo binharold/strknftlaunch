@@ -176,11 +176,17 @@
     });
     $("moreBtn").hidden = true;
 
+    const prelaunch = $("prelaunchActions");
+    const toolbar = document.querySelector("#explore .toolbar");
     if (!LP.factory) {
-      $("grid").replaceChildren(...skeletons(4));
-      message("The launchpad opens soon. Collections will appear here as soon as they launch.");
+      $("grid").replaceChildren();
+      message("The launchpad opens soon. Deploy LaunchpadFactory and add its address to site/config.js to list live Starknet collections.");
+      if (prelaunch) prelaunch.hidden = false;
+      if (toolbar) toolbar.classList.add("is-preview");
       return;
     }
+    if (prelaunch) prelaunch.hidden = true;
+    if (toolbar) toolbar.classList.remove("is-preview");
     if (home.direct) {
       const d = home.direct;
       if (d === "loading") { $("grid").replaceChildren(...skeletons(1)); message(""); return; }

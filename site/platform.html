@@ -7,12 +7,13 @@
         content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; connect-src https:; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="robots" content="noindex">
-  <title>Platform admin — {platform}</title>
+  <title>Platform admin — STRK NFT Launch</title>
   <meta name="theme-color" content="#07090e">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <a class="skip-link" href="#main">Skip to content</a>
   <header class="topbar">
     <div class="topbar-inner">
       <a class="brand" href="index.html" aria-label="Home">
@@ -29,11 +30,11 @@
     </div>
   </header>
 
-  <main class="section">
+  <main class="section" id="main">
     <div class="section-head">
       <div>
         <span class="eyebrow">Platform admin</span>
-        <h2>Platform settings</h2>
+        <h1>Platform settings</h1>
         <p>Only the factory owner can change these. The platform has no power over the collections themselves: it cannot mint, move funds, change prices or edit metadata.</p>
       </div>
     </div>
@@ -99,7 +100,7 @@
 
   <footer>
     <div class="footer-inner">
-      <span>© <span id="year"></span> <span data-platform-name>STRK NFT Launch</span> · Built on Starknet</span>
+      <span class="footer-brand"><img class="brand-mark" src="assets/favicon.svg" width="20" height="20" alt=""><span>© <span id="year"></span> <span data-platform-name>STRK NFT Launch</span> · Built on Starknet</span></span>
       <span>Factory: <a id="factoryLink" class="mono" target="_blank" rel="noopener noreferrer">—</a></span>
       <div class="footer-links">
         <a href="index.html#rules">Rules</a>

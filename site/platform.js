@@ -37,7 +37,7 @@
     }
     const p = st.platform;
     const rows = [
-      ["Factory", LP.factory],
+      ["Factory", el("span", { className: "addr-cell" }, el("span", { text: LP.factory }), LP.copyButton(LP.factory))],
       ["Owner", p.owner],
       ["Treasury", p.treasury],
       ["Fee (new collections)", LP.fmtBps(p.feeBps)],
@@ -47,7 +47,7 @@
       ["Collections", String(p.count)],
       ["New launches", p.paused ? "Paused" : "Allowed"],
     ];
-    $("overview").replaceChildren(...rows.flatMap(([k, v]) => [el("dt", { text: k }), el("dd", { text: v })]));
+    $("overview").replaceChildren(...rows.flatMap(([k, v]) => [el("dt", { text: k }), v instanceof Node ? el("dd", null, v) : el("dd", { text: v })]));
     $("feeInput").value = String(p.feeBps / 100);
     $("treasuryInput").value = p.treasury;
     $("pausedState").textContent = p.paused ? "Paused" : "Allowed";
