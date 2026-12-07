@@ -164,6 +164,84 @@
     return out;
   }
 
+  const PQ_GENESIS_TIERS = Object.freeze([
+    Object.freeze({ tier: "Common", name: "ML-DSA-44", slug: "ml-dsa-44", count: 1333, share: "40%", nist: "FIPS 204", level: "NIST Level 2 (128-bit)", family: "Module-Lattice" }),
+    Object.freeze({ tier: "Uncommon", name: "Falcon-512", slug: "falcon-512", count: 900, share: "27%", nist: "FN-DSA", level: "NIST Level 1 (128-bit)", family: "NTRU Lattice" }),
+    Object.freeze({ tier: "Rare", name: "SLH-DSA-128s", slug: "slh-dsa-128s", count: 600, share: "18%", nist: "FIPS 205", level: "NIST Level 1 (Hash)", family: "Stateless Hash" }),
+    Object.freeze({ tier: "Epic", name: "ML-DSA-87", slug: "ml-dsa-87", count: 367, share: "11%", nist: "FIPS 204", level: "NIST Level 5 (256-bit)", family: "Module-Lattice" }),
+    Object.freeze({ tier: "Mythic", name: "Falcon-1024", slug: "falcon-1024", count: 133, share: "4%", nist: "FN-DSA", level: "NIST Level 5 (256-bit)", family: "NTRU Lattice" }),
+  ]);
+
+  function secureRandomInt(maxExclusive) {
+    const arr = new Uint32Array(1);
+    const limit = Math.floor(0x100000000 / maxExclusive) * maxExclusive;
+    while (true) {
+      crypto.getRandomValues(arr);
+      if (arr[0] < limit) return arr[0] % maxExclusive;
+    }
+  }
+
+  function generateGenesisMetadataFiles(opts = {}) {
+    const enc = new TextEncoder();
+    const rawBase = String(opts.imagesBaseUri || "").trim();
+    const imagesBase = rawBase && !rawBase.endsWith("/") ? rawBase + "/" : rawBase;
+    const ext = String(opts.imageExt === undefined ? "png" : opts.imageExt).replace(/^\./, "").trim();
+    const dotExt = ext ? "." + ext : "";
+    const description = String(opts.description || "").trim()
+      || "StarkQuanta Genesis — 3,333 post-quantum cryptographic signature artifacts on Starknet.";
+    const extraAttrs = Array.isArray(opts.attributes) ? opts.attributes : parseAttributesText(opts.attributes);
+
+    const buildEntry = (i, t, isSample) => {
+      const meta = {
+        name: `${t.name} #${i}`,
+        description,
+        image: `${imagesBase}${t.slug}${dotExt}`,
+        attributes: [
+          { trait_type: "Scheme", value: t.name },
+          { trait_type: "Rarity", value: t.tier },
+          { trait_type: "Tier Supply", value: `${t.count} / 3333 (${t.share})` },
+          { trait_type: "NIST Standard", value: t.nist },
+          { trait_type: "Security Level", value: t.level },
+          { trait_type: "Family", value: t.family },
+          ...extraAttrs,
+        ],
+      };
+      const jsonString = JSON.stringify(meta, null, 2);
+      return {
+        name: `metadata/${i}`,
+        rawName: String(i),
+        tier: t,
+        jsonString,
+        data: isSample ? new Uint8Array(0) : enc.encode(jsonString),
+      };
+    };
+
+    if (opts.previewOnly) {
+      return [buildEntry(1, PQ_GENESIS_TIERS[4], true)];
+    }
+
+    const deck = [];
+    for (const t of PQ_GENESIS_TIERS) {
+      for (let k = 0; k < t.count; k++) deck.push(t);
+    }
+    for (let i = deck.length - 1; i > 0; i--) {
+      const j = secureRandomInt(i + 1);
+      const tmp = deck[i];
+      deck[i] = deck[j];
+      deck[j] = tmp;
+    }
+
+    const out = deck.map((t, idx) => buildEntry(idx + 1, t, false));
+    const unrev = {
+      name: "StarkQuanta Genesis (Unrevealed)",
+      description: "Sealed quantum superposition artifact awaiting reveal on Starknet.",
+      image: `${imagesBase}unrevealed${dotExt}`,
+    };
+    const unrevStr = JSON.stringify(unrev, null, 2);
+    out.push({ name: "unrevealed.json", rawName: "unrevealed.json", jsonString: unrevStr, data: enc.encode(unrevStr) });
+    return out;
+  }
+
   // ------------------------------------------------------------------
   // Client-Side Pinata IPFS Uploader (JWT kept only in sessionStorage)
   // ------------------------------------------------------------------
@@ -349,7 +427,9 @@
     buildZip,
     downloadBlob,
     parseAttributesText,
+    PQ_GENESIS_TIERS,
     generateMetadataFiles,
+    generateGenesisMetadataFiles,
     getPinataJwt,
     setPinataJwt,
     pinFile,

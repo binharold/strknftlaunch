@@ -183,6 +183,16 @@
             <div class="choice">
               <label><input type="radio" name="zMode" value="folder" checked><div><b>Numbered images folder</b><span>Each token uses <code>&lt;images base URI&gt;N.&lt;ext&gt;</code> (e.g. <code>ipfs://CID/1.png</code>).</span></div></label>
               <label><input type="radio" name="zMode" value="single"><div><b>Single shared image (open edition / uniform artwork)</b><span>Every token points to the same image URI.</span></div></label>
+              <label><input type="radio" name="zMode" value="pq-genesis"><div><b>StarkQuanta Genesis (3,333 PQ Rarity Tiers)</b><span>Cryptographically shuffles <code>ML-DSA-44</code> (40%), <code>Falcon-512</code> (27%), <code>SLH-DSA-128s</code> (18%), <code>ML-DSA-87</code> (11%), and <code>Falcon-1024</code> (4%) across 3,333 tokens.</span></div></label>
+            </div>
+          </div>
+          <div class="field" id="zGenesisNote" hidden>
+            <div class="banner banner-info">
+              <span class="icon">i</span>
+              <div>
+                <b>Expected image files in your IPFS folder</b>
+                <p>Upload a folder containing <code>ml-dsa-44.&lt;ext&gt;</code>, <code>falcon-512.&lt;ext&gt;</code>, <code>slh-dsa-128s.&lt;ext&gt;</code>, <code>ml-dsa-87.&lt;ext&gt;</code>, <code>falcon-1024.&lt;ext&gt;</code>, and <code>unrevealed.&lt;ext&gt;</code>, then paste its <code>ipfs://&lt;CID&gt;/</code> below.</p>
+              </div>
             </div>
           </div>
           <div class="field-row" id="zImgBaseBox">
@@ -262,11 +272,11 @@
           <div class="field-row">
             <div class="field">
               <label for="cPrice">Mint price</label>
-              <div class="input-suffix"><input id="cPrice" type="text" inputmode="decimal" value="44"><span>STRK</span></div>
+              <div class="input-suffix"><input id="cPrice" type="text" inputmode="decimal" value="33"><span>STRK</span></div>
             </div>
             <div class="field">
               <label for="cSupply">Collection supply</label>
-              <input id="cSupply" type="text" inputmode="numeric" value="512">
+              <input id="cSupply" type="text" inputmode="numeric" value="3333">
             </div>
           </div>
           <div class="field-row">

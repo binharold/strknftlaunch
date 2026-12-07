@@ -856,6 +856,27 @@ footer { margin-top: 120px; border-top: 1px solid var(--line); }
   border-radius: 2px;
 }
 
+/* ---------- Genesis Drop Showcase ---------- */
+.genesis-card { padding: 28px; display: grid; gap: 20px; border: 1px solid var(--line); }
+.genesis-meta { display: flex; flex-wrap: wrap; gap: 8px; }
+.rarity-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.rarity-row { display: grid; gap: 7px; padding: 12px 14px; background: var(--inset); border: 1px solid var(--line); border-radius: var(--r); }
+.rarity-head, .rarity-meta { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.rarity-head b { font-family: var(--display); font-size: 1rem; letter-spacing: -0.02em; }
+.rarity-bar { height: 4px; background: rgba(255, 255, 255, 0.06); border-radius: 999px; overflow: hidden; }
+.rarity-bar > span { display: block; height: 100%; border-radius: 999px; }
+.tier-common .rarity-head b { color: var(--q); }
+.tier-common .rarity-bar > span { width: 40%; background: var(--q); }
+.tier-uncommon .rarity-head b { color: #38bdf8; }
+.tier-uncommon .rarity-bar > span { width: 27%; background: #38bdf8; }
+.tier-rare .rarity-head b { color: var(--ok); }
+.tier-rare .rarity-bar > span { width: 18%; background: var(--ok); }
+.tier-epic .rarity-head b { color: var(--stark); }
+.tier-epic .rarity-bar > span { width: 11%; background: var(--stark); }
+.tier-mythic .rarity-head b { color: var(--warn); }
+.tier-mythic .rarity-head .chip { color: var(--warn); border-color: rgba(244, 184, 96, 0.4); }
+.tier-mythic .rarity-bar > span { width: 6%; background: var(--warn); }
+
 /* ==========================================================================
    Guide (long-form article)
    ========================================================================== */

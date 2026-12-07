@@ -177,9 +177,15 @@
 
   function refreshZipPreview() {
     const opts = zipOptions();
+    const isGenesis = opts.imageMode === "pq-genesis";
     $("zImgBaseBox").hidden = opts.imageMode === "single";
     $("zSingleImgBox").hidden = opts.imageMode !== "single";
-    const [first] = LPT.generateMetadataFiles({ ...opts, supply: 1 });
+    if ($("zGenesisNote")) $("zGenesisNote").hidden = !isGenesis;
+    $("zSupply").disabled = isGenesis;
+    if (isGenesis) $("zSupply").value = "3333";
+    const [first] = isGenesis
+      ? LPT.generateGenesisMetadataFiles({ ...opts, previewOnly: true })
+      : LPT.generateMetadataFiles({ ...opts, supply: 1 });
     $("zPreview").textContent = first ? first.jsonString : "{}";
   }
 
@@ -191,21 +197,32 @@
     document.querySelectorAll('input[name="zMode"]').forEach((r) => r.addEventListener("change", refreshZipPreview));
     $("zDownloadBtn").addEventListener("click", () => {
       const opts = zipOptions();
-      const rawSupply = Math.floor(Number(opts.supply));
+      const isGenesis = opts.imageMode === "pq-genesis";
+      const rawSupply = isGenesis ? 3333 : Math.floor(Number(opts.supply));
       if (!Number.isFinite(rawSupply) || rawSupply < 1 || rawSupply > 10000) {
         return LP.setStatus($("zStatus"), "Enter a whole supply between 1 and 10,000.", "err");
       }
-      if (opts.imageMode === "folder" && !String(opts.imagesBaseUri || "").trim()) {
+      if (opts.imageMode !== "single" && !String(opts.imagesBaseUri || "").trim()) {
         return LP.setStatus($("zStatus"), "Enter your images folder URI.", "err");
       }
       if (opts.imageMode === "single" && !String(opts.singleImageUri || "").trim()) {
         return LP.setStatus($("zStatus"), "Enter your single image URI.", "err");
       }
-      const files = LPT.generateMetadataFiles(opts);
+      const files = isGenesis
+        ? LPT.generateGenesisMetadataFiles(opts)
+        : LPT.generateMetadataFiles(opts);
       const zip = LPT.buildZip(files);
-      const slug = (String(opts.name || "metadata").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "collection") + "-metadata.zip";
+      const slug = isGenesis
+        ? "starkquanta-genesis-metadata.zip"
+        : (String(opts.name || "metadata").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "collection") + "-metadata.zip";
       LPT.downloadBlob(zip, slug);
-      LP.setStatus($("zStatus"), `Generated ${files.length} extensionless files (metadata/1..${files.length}) in ${slug}.`, "ok");
+      LP.setStatus(
+        $("zStatus"),
+        isGenesis
+          ? `Generated 3,333 cryptographically shuffled extensionless PQ files (metadata/1..3333) + unrevealed.json in ${slug}.`
+          : `Generated ${files.length} extensionless files (metadata/1..${files.length}) in ${slug}.`,
+        "ok"
+      );
     });
     refreshZipPreview();
   }

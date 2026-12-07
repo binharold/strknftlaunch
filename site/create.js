@@ -212,7 +212,7 @@
 
   function applyQueryOrDraft() {
     const q = new URLSearchParams(location.search);
-    const qMap = { name: "fName", symbol: "fSymbol", desc: "fDesc", image: "fImage", banner: "fBanner", base: "fBaseUri", supply: "fSupply" };
+    const qMap = { name: "fName", symbol: "fSymbol", desc: "fDesc", image: "fImage", banner: "fBanner", base: "fBaseUri", supply: "fSupply", price: "fPrice" };
     let usedQuery = false;
     for (const [param, id] of Object.entries(qMap)) {
       const v = q.get(param);
