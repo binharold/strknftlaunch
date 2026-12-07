@@ -291,8 +291,8 @@ function applyCalls(chain, calls, account) {
 function configJs(factory, { genesis = "" } = {}) {
   return fs.readFileSync(path.join(SITE, "config.js"), "utf8")
     .replace(/factoryAddress: "[^"]*"/, `factoryAddress: "${factory}"`)
-    .replace("featured: []", `featured: ["${a64(0xc011ec7000n)}"]`)
-    .replace('genesisCollection: ""', `genesisCollection: "${genesis}"`)
+    .replace(/featured: \[[^\]]*\]/, `featured: ["${a64(0xc011ec7000n)}"]`)
+    .replace(/genesisCollection: "[^"]*"/, `genesisCollection: "${genesis}"`)
     .replace(/mainnet: \[[^\]]*\]/, 'mainnet: ["https://rpc.test/mainnet"]');
 }
 

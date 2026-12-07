@@ -24,11 +24,11 @@ window.LPCONFIG = {
 
   // Collection addresses pinned at the top of the home page (they must be launchpad
   // collections; hidden ones are skipped). Example: ["0x0123..."]
-  featured: [],
+  featured: ["0x0760206fcfac39ddfb4095c1206deb573a651ea8ebf6d0c23311a6f6a5c2ee9b"],
 
   // Official StarkQuanta Genesis collection. Leave "" until it is launched: the home page
   // then shows "Launching Soon". Once set, it shows "Mint Genesis →" linking to it.
-  genesisCollection: "",
+  genesisCollection: "0x0760206fcfac39ddfb4095c1206deb573a651ea8ebf6d0c23311a6f6a5c2ee9b",
 
   // Public JSON-RPC endpoints, tried in order with automatic failover.
   // For launch day put a free endpoint from Alchemy / Infura / Chainstack FIRST
