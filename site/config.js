@@ -14,7 +14,7 @@ window.LPCONFIG = {
 
   // LaunchpadFactory contract address (see DEPLOYMENT.md).
   // Leave empty to show the site in preview mode ("Launching soon").
-  factoryAddress: "",
+  factoryAddress: "0x058e6dde28cae9d047125a3878001afeaf93d8cb72100afd6edd4433e2131f58",
 
   // Payment token: official STRK (same address on mainnet and sepolia).
   // The site refuses to mint on any collection whose payment token is different.
