@@ -109,14 +109,14 @@
   function renderDetails() {
     const i = st.info;
     if (!i) return;
-    const link = (a) => el("a", { href: LP.explorerContract(a), target: "_blank", rel: "noopener noreferrer", text: a });
+    const link = (a, label) => el("a", { href: LP.explorerContract(a), target: "_blank", rel: "noopener noreferrer", text: label || a });
     const metaState = i.frozen ? "Revealed · frozen forever" : i.revealed ? "Revealed (can still change)" : "Hidden until reveal";
     const rows = [
       ["Contract", el("span", { className: "addr-cell" }, link(address), LP.copyButton(address))],
       ["Creator", link(st.entry.creator)],
       ["Current owner", link(i.owner)],
       ["Payout wallet", link(i.treasury)],
-      ["Payment token", LP.symbol + " · " + LP.short(i.token)],
+      ["Payment token", el("span", null, LP.symbol + " · ", link(i.token, LP.short(i.token)))],
       ["Platform fee", LP.fmtBps(i.feeBps) + " of each mint (fixed at launch)"],
       ["Royalty", LP.fmtBps(i.royaltyBps) + " on secondary sales"],
       ["Wallet limit", i.maxPerWallet > 0 ? String(i.maxPerWallet) : "Unlimited"],

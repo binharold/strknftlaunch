@@ -527,6 +527,10 @@ const browser = await chromium.launch();
   await page.waitForFunction(() => document.getElementById("cName").textContent === "Superposed");
   await page.waitForSelector("#detailsList dt");
   check((await page.locator("#banners .banner").count()) === 0, "C1 verified collection: no warning banner");
+  const exLinks = await page.$$eval('a[href*="voyager"]', (as) => as.map((a) => a.getAttribute("href")));
+  const detailLinks = await page.$$eval("#detailsList a[href]", (as) => as.map((a) => a.getAttribute("href")));
+  check(exLinks.length >= 6 && exLinks.every((h) => /^https:\/\/voyager\.online\/(contract|tx)\/0x[0-9a-f]{64}$/.test(h)) && detailLinks.length === 5 && detailLinks.includes("https://voyager.online/contract/" + STRK),
+    "C1b explorer links are voyager.online/contract/0x… with a single slash (contract, creator, owner, payout, STRK): " + exLinks[0]);
   const seo = await page.evaluate(() => ({ canonical: (document.querySelector('link[rel="canonical"]') || {}).href, robots: document.querySelector('meta[name="robots"]'), desc: document.querySelector('meta[name="description"]').content }));
   check(seo.canonical === "https://starkquanta.com/collection?c=" + sup.address && !seo.robots && seo.desc.startsWith("Mint Superposed NFTs"), "S1 collection page: canonical URL + description, indexable");
   check((await text(page, "#saleChip")) === "Live" && (await text(page, "#price")) === "44 STRK", "C2 live status and price");

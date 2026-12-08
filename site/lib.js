@@ -133,7 +133,8 @@
   const MIN_PRICE_TEXT = "0.1";
   const MIN_PRICE = parseUnits(MIN_PRICE_TEXT);
   const fmtBps = (bps) => `${(Number(bps) / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })}%`;
-  const explorerBase = () => safeUrl(C.explorer && C.explorer[network]) || (network === "sepolia" ? "https://sepolia.voyager.online" : "https://voyager.online");
+  // new URL().href adds a trailing "/" to a bare origin: strip it, or links become "voyager.online//contract/…" (404).
+  const explorerBase = () => (safeUrl(C.explorer && C.explorer[network]) || (network === "sepolia" ? "https://sepolia.voyager.online" : "https://voyager.online")).replace(/\/+$/, "");
   const explorerTx = (h) => `${explorerBase()}/tx/${addr64(h)}`;
   const explorerContract = (a) => `${explorerBase()}/contract/${addr64(a)}`;
 
