@@ -105,19 +105,23 @@
     LP.monogram(media, row.name, row.entry.collection);
     const title = el("h3", { text: row.name || "Untitled" });
     const chips = el("div", { className: "c-chips" });
+    const descEl = el("p", { className: "c-desc", hidden: true });
     const priceEl = el("b");
     const mintedEl = el("span");
     const fill = el("span");
     const timeEl = el("span", { className: "countdown small" });
+    const ctaEl = el("span", { className: "c-cta", text: "View & mint →" });
     const card = el("a", { className: "c-card", href },
       media,
       el("div", { className: "c-body" },
         el("div", { className: "c-title" }, title),
         chips,
+        descEl,
         el("div", { className: "c-meta" }, el("span", null, "Price ", priceEl), mintedEl),
         el("div", { className: "progress", role: "progressbar", "aria-label": "Minted" }, fill),
-        timeEl));
-    const ref = { card, media, img, chips, priceEl, mintedEl, fill, timeEl, uri: "" };
+        timeEl,
+        ctaEl));
+    const ref = { card, media, img, chips, descEl, priceEl, mintedEl, fill, timeEl, uri: "" };
     paintCard(ref, row);
     return ref;
   }
@@ -135,7 +139,13 @@
       ref.uri = row.contractUri;
       LP.fetchJson(row.contractUri).then((j) => {
         const m = LP.parseCollectionMeta(j);
-        if (ref.uri === row.contractUri && m && m.images.length) LP.setImage(ref.img, m.images);
+        if (ref.uri === row.contractUri && m) {
+          if (m.description) {
+            ref.descEl.textContent = LP.clip(m.description, 220);
+            ref.descEl.hidden = false;
+          }
+          if (m.images.length) LP.setImage(ref.img, m.images);
+        }
       });
     }
   }
