@@ -77,13 +77,14 @@
       <ul>
         <li><b>A Starknet wallet.</b> Ready (formerly Argent X) or Braavos as a browser extension. Any wallet that supports the Starknet Wallet API works.</li>
         <li><b>A little STRK.</b> Starknet network fees are paid in STRK. Launching only costs the network fee.</li>
-        <li><b>Your artwork.</b> A square collection image (shown on cards and your mint page), an optional banner, and one image per NFT.</li>
+        <li><b>Your artwork.</b> A square collection image (shown on cards and your mint page), an optional banner, and one image per NFT. Working with trait layers (background, body, eyes, hat…) instead? The <a href="tools.html#gen">Generative Layer Builder</a> combines them into unique NFTs for you.</li>
         <li><b>Metadata.</b> One small JSON file per NFT with its name, description, image and attributes. <a href="tools.html#zip">Creator Studio</a> builds these files for you.</li>
         <li><b>An IPFS pinning service.</b> For example Pinata, which has a free tier. IPFS keeps your files available without a server.</li>
       </ul>
 
       <h2 id="artwork">1. Put your artwork and metadata on IPFS</h2>
       <p>Upload your images first, then your metadata. Each metadata file points to its image, and the collection points to the folder of metadata files.</p>
+      <p><b>Generative collection?</b> Put each layer in its own subfolder (<code>1_Background</code>, <code>2_Body</code>, <code>3_Eyes</code>…), name each image after its trait, and add <code>#weight</code> for rarity (<code>Gold#5.png</code> is rarer than <code>Blue#40.png</code>). Choose the main folder in the <a href="tools.html#gen">Generative Layer Builder</a>: it previews the result, makes every NFT unique, writes the traits into the metadata and uploads both folders to your Pinata, all in your browser.</p>
       <ol>
         <li>Upload the folder of images to IPFS. You get a folder address (CID) such as <code>ipfs://bafy…/</code>.</li>
         <li>Create one metadata file per token. On StarkQuanta, the files are named <code>1</code>, <code>2</code>, <code>3</code>… <b>without</b> a <code>.json</code> extension, so token 7 reads <code>&lt;base URI&gt;7</code>. The <a href="tools.html#zip">metadata ZIP builder</a> does this offline in your browser.</li>

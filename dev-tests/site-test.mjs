@@ -10,6 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import zlib from "node:zlib";
+import os from "node:os";
 import { CallData, cairo, hash, byteArray } from "starknet";
 
 const { chromium, devices } = createRequire(import.meta.url)("playwright");
@@ -84,6 +85,36 @@ function readStoreZip(buf) {
     o = start + size;
   }
   return out;
+}
+
+// Minimal RGBA PNG encoder for the Generative Layer Builder fixtures. px(x, y) -> [r, g, b, a]
+function pngRGBA(w, h, px) {
+  const crc = (b) => { let c = 0xffffffff; for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; } return (c ^ 0xffffffff) >>> 0; };
+  const chunk = (type, data) => { const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const td = Buffer.concat([Buffer.from(type, "ascii"), data]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([len, td, c]); };
+  const raw = Buffer.alloc((w * 4 + 1) * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) Buffer.from(px(x, y)).copy(raw, y * (w * 4 + 1) + 1 + x * 4);
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 6;
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr), chunk("IDAT", zlib.deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
+}
+// 64x64 layers: a full background, an eyes square at (8,8) and a hat square at (40,8), 16 px each.
+const GEN_COLORS = { Blue: [0, 0, 255, 255], Red: [255, 0, 0, 255], Green: [0, 255, 0, 255], Cap: [255, 255, 0, 255], Crown: [255, 255, 255, 255] };
+function makeLayerFolder(root) {
+  const solid = (c) => () => c;
+  const square = (x0, y0, c) => (x, y) => (x >= x0 && x < x0 + 16 && y >= y0 && y < y0 + 16 ? c : [0, 0, 0, 0]);
+  const files = {
+    "1_Background/Blue#1.png": solid(GEN_COLORS.Blue),
+    "1_Background/Red#3.png": solid(GEN_COLORS.Red),
+    "2_Eyes/Green#2.png": square(8, 8, GEN_COLORS.Green),
+    "2_Eyes/None#1.png": solid([0, 0, 0, 0]),
+    "3_Hat/Cap.png": square(40, 8, GEN_COLORS.Cap),
+    "3_Hat/Crown#0.5.png": square(40, 8, GEN_COLORS.Crown),
+    "3_Hat/Off#0.png": square(40, 40, [255, 0, 255, 255]),
+  };
+  for (const [rel, fn] of Object.entries(files)) { const f = path.join(root, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, pngRGBA(64, 64, fn)); }
+  fs.writeFileSync(path.join(root, "cover.png"), pngRGBA(64, 64, solid([9, 9, 9, 255]))); // top level: skipped
+  fs.writeFileSync(path.join(root, "1_Background", "notes.txt"), "not an image");     // ignored
+  fs.writeFileSync(path.join(root, ".DS_Store"), "system file");                         // silently skipped
+  return root;
 }
 
 // Independent Node implementation of the Genesis shuffle spec (DEPLOYMENT.md), used to
@@ -1019,6 +1050,209 @@ const browser = await chromium.launch();
   const pairs = [...block.matchAll(/(\w+): "(0x[0-9a-f]+)"/g)];
   const bad = pairs.filter(([, n, v]) => !same(hash.getSelectorFromName(n), v)).map(([, n]) => n);
   check(pairs.length >= 19 && bad.length === 0 && !block.includes("default_royalty") && block.includes("royalty_info"), `H1 ${pairs.length} selectors in lib.js match starknet.js (royalty via ERC-2981 royalty_info) ${bad.join(",")}`);
+}
+
+// L. Creator Studio: Generative Layer Builder (site/generative.js)
+{
+  const GROOT = fs.mkdtempSync(path.join(os.tmpdir(), "sq-gen-"));
+  const layersDir = makeLayerFolder(path.join(GROOT, "Test_Cats"));
+  const flatDir = path.join(GROOT, "Flat");
+  fs.mkdirSync(flatDir);
+  fs.writeFileSync(path.join(flatDir, "a.png"), pngRGBA(8, 8, () => [1, 2, 3, 255]));
+  const IMG_CID = "bafybeigenerativeimages0000000000000000000000000000000";
+  const META_CID = "bafybeigenerativemetadata00000000000000000000000000000";
+
+  const settled = (btn) => (id) => {
+    const st = document.getElementById("genStatus");
+    return /\b(ok|err)\b/.test(st.className) && !document.getElementById(id).disabled;
+  };
+  const genWait = (page, btn) => page.waitForFunction(settled(btn), btn, { timeout: 60000 });
+  const loadLayers = async (page, dir) => {
+    await page.setInputFiles("#genFolder", dir);
+    await page.waitForFunction(() => /\b(ok|err)\b/.test(document.getElementById("genStatus").className) && !document.getElementById("genFolder").disabled, null, { timeout: 30000 });
+  };
+  const statusOf = (page, id) => page.evaluate((i) => ({ cls: document.getElementById(i).className, text: document.getElementById(i).textContent }), id);
+
+  const chain = makeChain();
+  const page = await openPage(browser, chain);
+  const pinCalls = [];
+  await page.route("https://api.pinata.cloud/pinning/pinFileToIPFS", async (route) => {
+    const req = route.request();
+    const body = req.postDataBuffer() || Buffer.alloc(0);
+    const names = [...body.toString("latin1").matchAll(/filename="([^"]+)"/g)].map((m) => m[1]);
+    pinCalls.push({ names, body: body.toString("latin1"), auth: req.headers()["authorization"] });
+    await route.fulfill({ contentType: "application/json", body: JSON.stringify({ IpfsHash: pinCalls.length === 1 ? IMG_CID : META_CID }) });
+  });
+  await page.goto(BASE + "tools.html#gen");
+  await page.waitForSelector("#panelGen:not([hidden])");
+  check((await page.getAttribute("#tabGen", "aria-selected")) === "true" && (await page.locator("#genFolder").getAttribute("webkitdirectory")) !== null && (await page.locator("#panelZip").isHidden()),
+    "L1 tools.html#gen opens the Generative tab with a folder picker");
+
+  await loadLayers(page, flatDir);
+  let st = await statusOf(page, "genStatus");
+  check(st.cls.includes("err") && st.text.includes("not in layer subfolders") && (await page.locator("#genLayersBox").isHidden()), "L2 a folder without layer subfolders is refused with a clear message");
+
+  await loadLayers(page, layersDir);
+  const layerNames = await page.$$eval("#genLayers .gen-layer-info b", (x) => x.map((y) => y.textContent));
+  const rows = await page.$$eval("#genLayers .gen-layer-info span", (x) => x.map((y) => y.textContent));
+  const warns = await page.$$eval("#genWarnings li", (x) => x.map((y) => y.textContent));
+  check(layerNames.join() === "Background,Eyes,Hat" && rows[2].startsWith("2 traits (1 off)") && (await text(page, "#genSummary")) === "3 layers · 7 trait images · 8 unique combinations · images 64×64",
+    "L3 layer folders read in name order, number prefixes dropped, #0 traits off: " + layerNames.join() + " | " + (await text(page, "#genSummary")));
+  check(warns.length === 2 && warns[0].includes("directly in the main folder") && warns[1].includes("not PNG") && (await page.inputValue("#genCount")) === "8" && (await page.inputValue("#genName")) === "Test Cats" && (await text(page, "#genNameHint")).includes("Test Cats #1"),
+    "L4 stray files reported, count capped at the 8 possible combinations, name from the folder: " + warns.join(" / "));
+
+  await page.fill("#genCount", "9");
+  await page.fill("#genSeed", "seed-A");
+  await page.click("#genPreviewBtn");
+  await genWait(page, "genPreviewBtn");
+  st = await statusOf(page, "genStatus");
+  check(st.cls.includes("err") && st.text.includes("only 8 unique combinations"), "L5 asking for more NFTs than unique combinations is refused");
+
+  await page.fill("#genCount", "8");
+  await page.click("#genPreviewBtn");
+  await genWait(page, "genPreviewBtn");
+  const thumbs = await page.$$eval("#genPreview img", (x) => x.map((i) => i.getAttribute("src")));
+  const rarity = await page.$$eval("#genRarity .gen-rarity-layer", (ls) => ls.map((l) => ({ layer: l.querySelector("b").textContent, rows: [...l.querySelectorAll("li")].map((li) => [li.dataset.trait, Number(li.querySelector(".mono").textContent.split(" ")[0])]) })));
+  check(thumbs.length === 8 && thumbs.every((u) => u.startsWith("data:image/png;base64,")) && (await text(page, "#genStatus")).includes("Seed: seed-A"),
+    "L6 Preview shows 8 thumbnails as data: images (strict CSP safe)");
+  check(rarity.length === 3 && rarity.every((l) => l.rows.reduce((s2, [, n]) => s2 + n, 0) === 8) && !rarity.some((l) => l.rows.some(([t]) => t === "Off")) && (await text(page, "#genRarity")).includes("None (no trait)"),
+    "L7 rarity table: every layer adds up to 8, #0 trait never used, None shown as no trait");
+
+  await page.fill("#genDesc", "Layered cats.");
+  await page.click("#genBuildBtn");
+  await genWait(page, "genBuildBtn");
+  check((await page.locator("#genOutput").isVisible()) && (await text(page, "#genOutSummary")).startsWith("8 NFTs · 64 × 64 PNG · 8 image files") && (await page.locator("#genProgress").isHidden()),
+    "L8 Generate renders 8 unique PNGs and opens the publish step: " + (await text(page, "#genOutSummary")));
+
+  // No Pinata key yet: same-tab link to the IPFS Upload tab, and the generated collection survives the round trip.
+  await page.click("#genImagesUploadBtn");
+  await page.waitForFunction(() => document.getElementById("genImagesStatus").className.includes("err"));
+  const noKey = await page.$eval("#genImagesStatus a", (a) => [a.getAttribute("href"), a.getAttribute("target")]);
+  await page.click("#genImagesStatus a");
+  await page.waitForSelector("#panelUpload:not([hidden])");
+  await page.fill("#pinataJwt", "eyJ.test.jwt");
+  await page.click("#saveJwtBtn");
+  await page.click("#tabGen");
+  check(noKey[0] === "#upload" && noKey[1] === null && pinCalls.length === 0 && (await page.locator("#genOutput").isVisible()),
+    "L9 without a Pinata key: same-tab link to IPFS Upload, nothing sent, generated collection kept");
+
+  await page.click("#genImagesUploadBtn");
+  await page.waitForFunction(() => /\b(ok|err)\b/.test(document.getElementById("genImagesStatus").className) && !document.getElementById("genImagesUploadBtn").disabled);
+  const imgNames = pinCalls[0] ? pinCalls[0].names : [];
+  check(pinCalls.length === 1 && pinCalls[0].auth === "Bearer eyJ.test.jwt" && imgNames.length === 8 && imgNames.every((n) => /^Test-Cats-images\/[0-9a-f]{16}\.png$/.test(n)) && (await page.inputValue("#genImagesUri")) === `ipfs://${IMG_CID}/`,
+    "L10 images pinned as one folder of content-hashed names (no token order): " + imgNames.slice(0, 2).join(", "));
+
+  const [dlI] = await Promise.all([page.waitForEvent("download"), page.click("#genImagesZipBtn")]);
+  const izip = readStoreZip(fs.readFileSync(await dlI.path()));
+  const izNames = [...izip.keys()];
+  check(dlI.suggestedFilename() === "Test-Cats-images.zip" && izNames.length === 8 && izNames.every((n) => n === "images/" + crypto.createHash("sha256").update(izip.get(n)).digest("hex").slice(0, 16) + ".png")
+    && izNames.map((n) => n.slice(7)).sort().join() === imgNames.map((n) => n.split("/")[1]).sort().join(),
+    "L11 images ZIP: each file named by the SHA-256 of its bytes (CRCs checked), same files as pinned");
+
+  const [dlM] = await Promise.all([page.waitForEvent("download"), page.click("#genMetaZipBtn")]);
+  const mzip = readStoreZip(fs.readFileSync(await dlM.path()));
+  const mNames = [...mzip.keys()];
+  const metas = mNames.map((n) => JSON.parse(mzip.get(n).toString("utf8")));
+  const traitsOf = (m) => Object.fromEntries(m.attributes.map((a) => [a.trait_type, a.value]));
+  const combos = new Set(metas.map((m) => JSON.stringify(m.attributes)));
+  check(dlM.suggestedFilename() === "Test-Cats-metadata.zip" && mNames.length === 8 && mNames.every((n, i) => n === "metadata/" + (i + 1)) && metas.every((m, i) => m.name === `Test Cats #${i + 1}` && m.description === "Layered cats." && m.image.startsWith(`ipfs://${IMG_CID}/`) && izip.has("images/" + m.image.split("/").pop())),
+    "L12 metadata ZIP: metadata/1..8 with no .json, names, description and working image links");
+  check(combos.size === 8 && metas.every((m) => { const t = traitsOf(m); return t.Background && t.Hat && t.Hat !== "Off" && (t.Eyes === undefined || t.Eyes === "Green") && !Object.values(t).includes("None"); }),
+    "L13 all 8 trait combinations unique; None leaves the trait out; #0 never used");
+
+  // Every image really shows its traits: decode each PNG in the browser and read pixels.
+  const imgs = metas.map((m) => izip.get("images/" + m.image.split("/").pop()).toString("base64"));
+  const px = await page.evaluate(async (list) => {
+    const out = [];
+    for (const b64 of list) {
+      const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      const bmp = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+      const c = document.createElement("canvas");
+      c.width = bmp.width; c.height = bmp.height;
+      const ctx = c.getContext("2d");
+      ctx.drawImage(bmp, 0, 0);
+      const at = (x, y) => Array.from(ctx.getImageData(x, y, 1, 1).data).join();
+      out.push({ w: bmp.width, h: bmp.height, bg: at(60, 60), eyes: at(15, 15), hat: at(47, 15) });
+    }
+    return out;
+  }, imgs);
+  const pixOk = metas.every((m, i) => {
+    const t = traitsOf(m), p = px[i];
+    return p.w === 64 && p.h === 64 && p.bg === GEN_COLORS[t.Background].join() && p.eyes === (t.Eyes ? GEN_COLORS.Green : GEN_COLORS[t.Background]).join() && p.hat === GEN_COLORS[t.Hat].join();
+  });
+  check(pixOk, "L14 pixels match the metadata for every token (layers stacked bottom to top)");
+
+  await page.click("#genMetaUploadBtn");
+  await page.waitForFunction(() => /\b(ok|err)\b/.test(document.getElementById("genMetaStatus").className) && !document.getElementById("genMetaUploadBtn").disabled);
+  const mCall = pinCalls[1] || { names: [], body: "" };
+  const launch = new URL(await page.getAttribute("#genLaunchLink", "href"), BASE);
+  check(mCall.names.join() === [1, 2, 3, 4, 5, 6, 7, 8].map((i) => "Test-Cats-metadata/" + i).join() && mCall.body.includes(`"image": "ipfs://${IMG_CID}/`) && (await text(page, "#genMetaCid")) === `ipfs://${META_CID}/`,
+    "L15 metadata pinned as files 1..8 pointing at the pinned images");
+  check(launch.pathname.endsWith("/create.html") && launch.searchParams.get("name") === "Test Cats" && launch.searchParams.get("supply") === "8" && launch.searchParams.get("base") === `ipfs://${META_CID}/`
+    && launch.searchParams.get("image") === metas[0].image && launch.searchParams.get("desc") === "Layered cats.",
+    "L16 Launch link pre-fills name, supply, description, cover image and the metadata base URI");
+  check(page.errors.length === 0, "L17 no console errors in the Generative tab " + page.errors.join(" | "));
+
+  // Weighting, prefix stability and file-name parsing, straight from the engine.
+  const eng = await page.evaluate(async () => {
+    const G = window.LPGen;
+    const layers = [
+      { name: "Kind", traits: [{ name: "Common", weight: 90 }, { name: "Rare", weight: 10 }, { name: "Never", weight: 0 }] },
+      { name: "Id", traits: Array.from({ length: 20000 }, (_, k) => ({ name: "T" + k, weight: 1 })) },
+    ];
+    const big = await G.planCollection(layers, 2000, "weights");
+    const small = await G.planCollection(layers, 12, "weights");
+    const again = await G.planCollection(layers, 2000, "weights");
+    const other = await G.planCollection(layers, 2000, "other-seed");
+    return {
+      common: big.counts[0][0] / 2000, never: big.counts[0][2],
+      prefix: JSON.stringify(small.combos) === JSON.stringify(big.combos.slice(0, 12)),
+      same: JSON.stringify(again.combos) === JSON.stringify(big.combos),
+      differs: JSON.stringify(other.combos) !== JSON.stringify(big.combos),
+      unique: new Set(big.combos.map((c) => c.join("."))).size,
+      parse: [G.parseTraitFile("Blue Sky#20.png"), G.parseTraitFile("Crown#0.5.webp"), G.parseTraitFile("Plain.PNG"), G.parseTraitFile("notes.txt")],
+      names: [G.layerDisplayName("1_Background"), G.layerDisplayName("02 - Eyes"), G.layerDisplayName("3D Glasses")],
+    };
+  });
+  check(eng.common > 0.86 && eng.common < 0.94 && eng.never === 0 && eng.unique === 2000, `L18 weights respected (Common#90 vs Rare#10 → ${(eng.common * 100).toFixed(1)}% common), #0 never drawn, all unique`);
+  check(eng.prefix && eng.same && eng.differs, "L19 same seed → same collection; a preview is always the start of the full collection; another seed → another collection");
+  check(JSON.stringify(eng.parse) === JSON.stringify([{ name: "Blue Sky", weight: 20 }, { name: "Crown", weight: 0.5 }, { name: "Plain", weight: 1 }, null]) && eng.names.join() === "Background,Eyes,3D Glasses",
+    "L20 file names: Trait#weight parsing and layer folder prefixes");
+
+  // Changing the drawing order invalidates the generated files.
+  await page.click('#genLayers li:first-child button[aria-label^="Move Background forward"]');
+  check((await page.locator("#genOutput").isHidden()) && (await page.$$eval("#genLayers .gen-layer-info b", (x) => x.map((y) => y.textContent))).join() === "Eyes,Background,Hat",
+    "L21 reordering layers hides the old output (it no longer matches)");
+  await page.context().close();
+
+  // A fresh page with the same folder and seed rebuilds exactly the same metadata.
+  const p2 = await openPage(browser, chain);
+  await p2.goto(BASE + "tools.html#gen");
+  await p2.waitForSelector("#panelGen:not([hidden])");
+  await loadLayers(p2, layersDir);
+  await p2.fill("#genSeed", "seed-A");
+  await p2.fill("#genDesc", "Layered cats.");
+  await p2.click("#genBuildBtn");
+  await genWait(p2, "genBuildBtn");
+  await p2.fill("#genImagesUri", `ipfs://${IMG_CID}`);
+  const [dl2] = await Promise.all([p2.waitForEvent("download"), p2.click("#genMetaZipBtn")]);
+  const metas2 = [...readStoreZip(fs.readFileSync(await dl2.path())).values()].map((b) => JSON.parse(b.toString("utf8")));
+  check(JSON.stringify(metas2) === JSON.stringify(metas) && (await p2.inputValue("#genImagesUri")) === `ipfs://${IMG_CID}/`,
+    "L22 rebuilding with the same layers and seed gives byte-identical metadata (and a typed CID link is normalized)");
+  await p2.context().close();
+
+  // Phone layout: no horizontal overflow with layers, preview and publish step on screen.
+  const pm = await openPage(browser, chain, { mobile: true });
+  await pm.goto(BASE + "tools.html#gen");
+  await pm.waitForSelector("#panelGen:not([hidden])");
+  await loadLayers(pm, layersDir);
+  await pm.click("#genBuildBtn");
+  await genWait(pm, "genBuildBtn");
+  const overflow = await pm.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  await pm.screenshot({ path: path.join(SHOTS, "tools-generative-mobile.png"), fullPage: true });
+  check(overflow <= 0 && (await pm.locator("#genOutput").isVisible()) && pm.errors.length === 0, `L23 mobile: Generative tab fits the screen (overflow ${overflow}px), no errors`);
+  await pm.context().close();
+  fs.rmSync(GROOT, { recursive: true, force: true });
 }
 
 // Z. Static guards: strict CSP hygiene, cache headers, live config

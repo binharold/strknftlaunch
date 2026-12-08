@@ -7,21 +7,21 @@
         content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; connect-src https:; font-src 'self'; frame-src https://x.cartridge.gg; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <title>Creator Studio: IPFS Upload &amp; NFT Metadata Tools — StarkQuanta</title>
-  <meta name="description" content="Upload NFT artwork to IPFS via Pinata, build extensionless Starknet metadata ZIP folders offline, verify reveal URIs live and calculate STRK launch economics.">
+  <meta name="description" content="Generate NFT collections from trait layers, upload artwork to IPFS via Pinata, build extensionless Starknet metadata ZIPs, verify reveals and model STRK payouts.">
   <link rel="canonical" href="https://starkquanta.com/tools">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="StarkQuanta">
   <meta property="og:locale" content="en_US">
   <meta property="og:url" content="https://starkquanta.com/tools">
   <meta property="og:title" content="Creator Studio: IPFS Upload &amp; NFT Metadata Tools — StarkQuanta">
-  <meta property="og:description" content="Upload NFT artwork to IPFS via Pinata, build extensionless Starknet metadata ZIP folders offline, verify reveal URIs live and calculate STRK launch economics.">
+  <meta property="og:description" content="Generate NFT collections from trait layers, upload artwork to IPFS via Pinata, build extensionless Starknet metadata ZIPs, verify reveals and model STRK payouts.">
   <meta property="og:image" content="https://starkquanta.com/assets/og-image.jpg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="StarkQuanta — NFT launchpad on Starknet">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Creator Studio: IPFS Upload &amp; NFT Metadata Tools — StarkQuanta">
-  <meta name="twitter:description" content="Upload NFT artwork to IPFS via Pinata, build extensionless Starknet metadata ZIP folders offline, verify reveal URIs live and calculate STRK launch economics.">
+  <meta name="twitter:description" content="Generate NFT collections from trait layers, upload artwork to IPFS via Pinata, build extensionless Starknet metadata ZIPs, verify reveals and model STRK payouts.">
   <meta name="twitter:image" content="https://starkquanta.com/assets/og-image.jpg">
   <meta name="twitter:image:alt" content="StarkQuanta — NFT launchpad on Starknet">
   <meta name="theme-color" content="#05060b">
@@ -55,12 +55,13 @@
       <div>
         <span class="eyebrow">Creator Studio</span>
         <h1>IPFS &amp; Metadata Tools</h1>
-        <p>Prepare your NFT assets without leaving your browser: upload straight to Pinata IPFS, build extensionless metadata ZIP folders offline, verify reveal URIs live, and model STRK payouts.</p>
+        <p>Prepare your NFT assets without leaving your browser: upload straight to Pinata IPFS, generate a collection from trait layers, build extensionless metadata ZIP folders offline, verify reveal URIs live, and model STRK payouts.</p>
       </div>
     </div>
 
     <div class="tabs studio-tabs" role="tablist" aria-label="Creator Studio tools">
       <button class="tab is-active" type="button" role="tab" id="tabUpload" data-tab="upload" aria-selected="true">IPFS Upload</button>
+      <button class="tab" type="button" role="tab" id="tabGen" data-tab="gen" aria-selected="false">Generative</button>
       <button class="tab" type="button" role="tab" id="tabZip" data-tab="zip" aria-selected="false">Metadata ZIP</button>
       <button class="tab" type="button" role="tab" id="tabVerify" data-tab="verify" aria-selected="false">Reveal Verifier</button>
       <button class="tab" type="button" role="tab" id="tabCalc" data-tab="calc" aria-selected="false">STRK Calculator</button>
@@ -114,7 +115,7 @@
 
         <div class="panel">
           <h3>Full collection upload (Images + Metadata)</h3>
-          <p class="panel-sub">Select all NFT artwork files at once. We pin the images folder, generate extensionless <code>1..N</code> metadata files, and pin the metadata folder too.</p>
+          <p class="panel-sub">Select all NFT artwork files at once. We pin the images folder, generate extensionless <code>1..N</code> metadata files, and pin the metadata folder too. Have trait layers instead of finished images? Use the <a href="#gen">Generative</a> tab.</p>
           <div class="field-row">
             <div class="field">
               <label for="upName">Collection name</label>
@@ -155,7 +156,136 @@
       </div>
     </section>
 
-    <!-- 2. Offline Metadata ZIP Generator -->
+    <!-- 2. Generative Layer Builder (site/generative.js) -->
+    <section id="panelGen" class="studio-panel" aria-labelledby="tabGen" hidden>
+      <div class="create-layout">
+        <div class="panel form">
+          <div>
+            <h3>Generative Layer Builder</h3>
+            <p class="panel-sub">Turn a folder of trait layers (Background, Body, Eyes, Hat…) into a collection where no two NFTs are alike: images and metadata with traits, built in your browser. Nothing is uploaded until you choose to.</p>
+          </div>
+          <div class="field">
+            <label for="genFolder">Layers folder</label>
+            <label class="dropzone" for="genFolder">
+              <input id="genFolder" type="file" webkitdirectory multiple>
+              <span id="genFolderName" class="small muted">Choose the main folder: one subfolder per layer, one image per trait</span>
+            </label>
+            <span class="hint">Name a file <code>Blue#20.png</code> to give it a rarity weight: higher is more common, no number counts as 1, <code>#0</code> turns it off. A file named <code>None</code> draws nothing and leaves that trait out. PNG with transparency works best.</span>
+          </div>
+          <div class="field" id="genLayersBox" hidden>
+            <span class="label">Drawing order: 1 is the bottom layer, the last one is on top</span>
+            <ol class="gen-layers" id="genLayers"></ol>
+            <p class="small muted" id="genSummary"></p>
+            <ul class="gen-warnings small" id="genWarnings" hidden></ul>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="genName">Collection name</label>
+              <input id="genName" type="text" maxlength="64" placeholder="e.g. Quantum Cats" spellcheck="false">
+              <span class="hint" id="genNameHint">Token 1 is named “Collection #1”.</span>
+            </div>
+            <div class="field">
+              <label for="genCount">Number of NFTs</label>
+              <input id="genCount" type="text" inputmode="numeric" value="100">
+              <span class="hint" id="genCountHint">From 1 to 10,000.</span>
+            </div>
+          </div>
+          <div class="field">
+            <label for="genDesc">Description</label>
+            <textarea id="genDesc" maxlength="600" placeholder="Shared description written into every token."></textarea>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="genSize">Image size</label>
+              <select id="genSize"><option value="0">Original</option></select>
+            </div>
+            <div class="field">
+              <label for="genFormat">Image format</label>
+              <select id="genFormat">
+                <option value="png" selected>PNG (lossless)</option>
+                <option value="webp">WebP (smaller files)</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label for="genSeed">Seed</label>
+            <div class="row-wrap gen-seed-row">
+              <input id="genSeed" type="text" maxlength="200" placeholder="Random if empty" spellcheck="false" autocomplete="off">
+              <button class="btn btn-ghost btn-sm" id="genRandomSeed" type="button">New seed</button>
+            </div>
+            <span class="hint">The same layers, settings and seed always give exactly the same collection. Keep the seed to rebuild it later.</span>
+          </div>
+          <div class="row-wrap">
+            <button class="btn btn-ghost" id="genPreviewBtn" type="button">Preview</button>
+            <button class="btn btn-primary" id="genBuildBtn" type="button">Generate collection</button>
+            <button class="btn btn-ghost" id="genStopBtn" type="button" hidden>Stop</button>
+          </div>
+          <div class="progress gen-progress" id="genProgress" hidden><span id="genProgressFill"></span></div>
+          <p class="status" id="genStatus" role="status"></p>
+        </div>
+
+        <aside class="sticky gen-side">
+          <div class="panel">
+            <h3>Preview</h3>
+            <div class="gen-grid" id="genPreview"></div>
+            <p class="small muted" id="genPreviewNote">Choose a layers folder to see sample NFTs.</p>
+          </div>
+          <div class="panel" id="genRarityPanel" hidden>
+            <h3 id="genRarityTitle">Trait rarity</h3>
+            <div class="gen-rarity" id="genRarity"></div>
+          </div>
+        </aside>
+      </div>
+
+      <div class="panel" id="genOutput" hidden>
+        <h3>Publish your collection</h3>
+        <p class="panel-sub mono" id="genOutSummary"></p>
+        <ul class="gen-warnings small" id="genOutWarn" hidden></ul>
+        <div class="banner banner-info">
+          <span class="icon">i</span>
+          <div>
+            <b>Launching hidden until reveal (recommended)?</b>
+            <p>Upload the images now: each file is named after its content hash, so the folder shows the art but not which token gets which image. Keep the metadata to yourself until the mint ends, then upload it and use Reveal. Launching with the art visible from the first mint? Upload both now.</p>
+          </div>
+        </div>
+        <div class="gen-steps">
+          <div class="gen-step">
+            <span class="eyebrow">Step 1 · Images</span>
+            <div class="row-wrap">
+              <button class="btn btn-primary" id="genImagesUploadBtn" type="button">Upload images to Pinata</button>
+              <button class="btn btn-ghost" id="genImagesZipBtn" type="button">Download images ZIP</button>
+            </div>
+            <div class="field">
+              <label for="genImagesUri">Images folder link</label>
+              <input id="genImagesUri" type="text" placeholder="ipfs://<CID>/ (filled in after the upload)" spellcheck="false" autocomplete="off">
+            </div>
+            <p class="status" id="genImagesStatus" role="status"></p>
+          </div>
+          <div class="gen-step">
+            <span class="eyebrow">Step 2 · Metadata</span>
+            <div class="row-wrap">
+              <button class="btn btn-ghost" id="genMetaZipBtn" type="button">Download metadata ZIP</button>
+              <button class="btn btn-ghost" id="genMetaUploadBtn" type="button">Upload metadata to Pinata</button>
+            </div>
+            <p class="small muted">Files <code>1</code> to <code>N</code> with no <code>.json</code> extension, each with its traits and the link to its image.</p>
+            <div class="result-box" id="genMetaResult" hidden>
+              <span class="label">Metadata base URI (for Launch or Reveal)</span>
+              <div class="addr-cell">
+                <span class="mono small break" id="genMetaCid"></span>
+                <button class="btn-copy" id="genCopyMeta" type="button">Copy</button>
+              </div>
+            </div>
+            <p class="status" id="genMetaStatus" role="status"></p>
+          </div>
+        </div>
+        <div class="row-wrap gen-launch">
+          <a class="btn btn-primary" id="genLaunchLink" href="create.html">Launch with this collection →</a>
+          <span class="small muted" id="genLaunchHint"></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Offline Metadata ZIP Generator -->
     <section id="panelZip" class="studio-panel" aria-labelledby="tabZip" hidden>
       <div class="create-layout">
         <div class="panel form">
@@ -268,7 +398,7 @@
       </div>
     </section>
 
-    <!-- 3. Live Reveal & URI Verifier -->
+    <!-- 4. Live Reveal & URI Verifier -->
     <section id="panelVerify" class="studio-panel" aria-labelledby="tabVerify" hidden>
       <div class="panel">
         <h3>Live Reveal &amp; Metadata Verifier</h3>
@@ -294,7 +424,7 @@
       </div>
     </section>
 
-    <!-- 4. STRK Launch Economics Calculator -->
+    <!-- 5. STRK Launch Economics Calculator -->
     <section id="panelCalc" class="studio-panel" aria-labelledby="tabCalc" hidden>
       <div class="studio-grid">
         <div class="panel form">
@@ -370,6 +500,7 @@
   <script src="config.js"></script>
   <script src="lib.js"></script>
   <script src="ipfs-tools.js"></script>
+  <script src="generative.js"></script>
   <script src="tools.js"></script>
 </body>
 </html>

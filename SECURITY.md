@@ -1,6 +1,6 @@
 # Security notes
 
-> **The contracts have not been audited.** They are covered by 105 Starknet Foundry tests and the site by 156 end-to-end checks, but tests are not an audit. Launch with that in mind.
+> **The contracts have not been audited.** They are covered by 105 Starknet Foundry tests and the site by 182 end-to-end checks, but tests are not an audit. Launch with that in mind.
 
 ## Reporting a problem
 

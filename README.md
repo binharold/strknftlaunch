@@ -13,7 +13,7 @@ Launch ERC-721 collections in minutes with no code and no approval queue — pai
   <img src="https://img.shields.io/badge/Starknet-Cairo%202.22-ec796b?style=for-the-badge" alt="Starknet Cairo 2.22" />
   <img src="https://img.shields.io/badge/OpenZeppelin-4.0.1-38bdf8?style=for-the-badge" alt="OpenZeppelin Cairo 4.0.1" />
   <img src="https://img.shields.io/badge/Foundry%20Tests-105%20Passing-34d399?style=for-the-badge" alt="105 Foundry Tests" />
-  <img src="https://img.shields.io/badge/E2E%20Checks-156%20Passing-34d399?style=for-the-badge" alt="156 E2E Checks" />
+  <img src="https://img.shields.io/badge/E2E%20Checks-182%20Passing-34d399?style=for-the-badge" alt="182 E2E Checks" />
   <img src="https://img.shields.io/badge/Frontend-Zero%20Dependencies-0d1118?style=for-the-badge" alt="Zero Dependencies" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-0d1118?style=for-the-badge" alt="MIT License" /></a>
 </p>
@@ -66,6 +66,7 @@ Both class hashes are reproducible: `scarb --release build` with Scarb 2.22.0 on
 ### For Creators
 - **Permissionless Deployment:** Anyone can deploy an independent [`LaunchCollection`](contracts/src/launch_collection.cairo) owned solely by their wallet — no whitelist or manual review needed to go live.
 - **Built-in Creator Studio ([`tools.html`](site/tools.html) + [`ipfs-tools.js`](site/ipfs-tools.js)):** Client-side Pinata IPFS uploader (`sessionStorage`-scoped JWT), zero-API-key offline `metadata/1..N` PKZIP builder (no `.json` suffix), live reveal/URI verifier with `.json` extension trap detection, and STRK launch economics calculator.
+- **Generative Layer Builder ([`generative.js`](site/generative.js), `tools.html#gen`):** Choose a folder of trait layers (one subfolder per layer, HashLips-style `Trait#weight.png` names, `None` for an empty slot) and the browser builds the whole collection: seeded weighted picks with no two NFTs alike, canvas compositing in PNG or WebP, a live preview and rarity table, content-hashed image names (safe to upload before a hidden reveal), `metadata/1..N` with attributes, and one-click Pinata upload or ZIP download. Same layers + seed = same collection.
 - **Provably Fair Genesis Reveal:** The StarkQuanta Genesis mode shuffles the 3,333 post-quantum rarity tiers with a deterministic SHA-256 counter-mode generator seeded by the hash of Starknet block B + 100, where B is the sell-out block or the block where the supply is cut to the minted count, a rule announced before the public mint (rejection sampling, no modulo bias), keeps `unrevealed.json` as a separate download so it never sits next to `metadata/`, and lets anyone recompute any token's tier with **Verify Token ID**.
 - **Smart Launch Wizard ([`create.html`](site/create.html)):** Auto-saved `sessionStorage` draft, inline Pinata image uploaders, live URI verification before deployment, and one-click deep links pre-filled straight from Creator Studio.
 - **Instant Revenue Settlement:** Every mint routes the creator share straight to the payout wallet in the same transaction; the contract never holds funds.
@@ -132,7 +133,7 @@ flowchart LR
 | [`index.html`](site/index.html) | Explore collections (`All` / `Live` / `Upcoming` / `Sold out`, *Verified only* toggle, search by name or `0x` address, sort by newest/price/mints), featured spotlight, protocol telemetry, rules, and FAQ |
 | [`collection.html`](site/collection.html) | Collection profile, Share & Voyager quick actions, live chain countdown, `Max` quantity picker, Sepolia faucet helper, live split bar, `approve + mint` multicall, and NFT gallery (`All` / `Mine` + Prev/Next modal) |
 | [`create.html`](site/create.html) | 5-step launch wizard with auto-saved draft, inline Pinata IPFS uploaders, live URI verification, query-param pre-fill, live card & payout preview, and on-chain profile encoding |
-| [`tools.html`](site/tools.html) | Creator Studio ([`ipfs-tools.js`](site/ipfs-tools.js)): client-side Pinata IPFS uploader, offline extensionless `metadata/1..N` PKZIP builder, seeded provably fair Genesis shuffle with **Verify Token ID**, live reveal URI verifier (catches `.json` traps), and STRK economics calculator |
+| [`tools.html`](site/tools.html) | Creator Studio ([`ipfs-tools.js`](site/ipfs-tools.js), [`generative.js`](site/generative.js)): client-side Pinata IPFS uploader, Generative Layer Builder (trait layers → unique images + metadata with attributes), offline extensionless `metadata/1..N` PKZIP builder, seeded provably fair Genesis shuffle with **Verify Token ID**, live reveal URI verifier (catches `.json` traps), and STRK economics calculator |
 | [`manage.html`](site/manage.html) | Creator control panel: copy mint link, pause/resume, schedule start, atomic owner first mint (#1), update price/wallet limits, reduce max supply, update payout/royalty, live-verify reveal URIs & freeze metadata, edit profile |
 | [`platform.html`](site/platform.html) | Platform owner dashboard: adjust fee for future collections, set platform treasury, toggle launch pause, verify or hide collections |
 | [`404.html`](site/404.html) + SEO/PWA | Custom 404 fallback page paired with [`robots.txt`](site/robots.txt), [`sitemap.xml`](site/sitemap.xml), and [`manifest.webmanifest`](site/manifest.webmanifest) |
@@ -194,7 +195,7 @@ contracts/                  Cairo 2.22 contracts (Scarb package "strknftlaunch")
 site/                       Static frontend published directly to GitHub Pages
   config.js                 Network, factoryAddress, RPCs, IPFS gateways & links
   ipfs-tools.js             PKZIP builder, Pinata uploader & reveal verifier
-  tools.html / tools.js     Creator Studio page
+  tools.html / tools.js     Creator Studio page (generative.js: Generative Layer Builder)
   404.html, robots.txt,     Custom fallback, search indexing & PWA manifest
   sitemap.xml, *.webmanifest
   assets/                   Self-hosted WOFF2 fonts, favicon, grain & OG cover

@@ -34,19 +34,28 @@
     return { time, date };
   }
 
-  /** files: [{ name: "metadata/1", data: Uint8Array }] -> Blob("application/zip") */
+  /**
+   * files: [{ name: "metadata/1", data: Uint8Array }] -> Blob("application/zip").
+   * A large file can be given as { name, blob, crc, size } instead (CRC-32 and byte length
+   * computed beforehand): the Blob is placed in the ZIP without being copied into memory.
+   * No ZIP64: at most 65,535 files and 4 GB in total.
+   */
   function buildZip(files) {
     const enc = new TextEncoder();
     const { time, date } = dosTimeDate();
     const localParts = [];
     const centralParts = [];
     let offset = 0;
+    if (files.length > 0xffff) throw new Error("Too many files for one ZIP (65,535 max).");
 
     for (const f of files) {
       const nameBytes = enc.encode(String(f.name || ""));
-      const data = f.data instanceof Uint8Array ? f.data : enc.encode(String(f.data || ""));
-      const crc = crc32(data);
-      const size = data.length;
+      const isBlob = typeof Blob !== "undefined" && f.blob instanceof Blob;
+      const data = isBlob ? f.blob : (f.data instanceof Uint8Array ? f.data : enc.encode(String(f.data || "")));
+      const crc = isBlob ? f.crc >>> 0 : crc32(data);
+      const size = isBlob ? f.size : data.length;
+      if (isBlob && (!Number.isInteger(size) || size !== f.blob.size)) throw new Error("ZIP entry size mismatch for " + f.name);
+      if (offset + 30 + nameBytes.length + size > 0xfffffffe) throw new Error("This ZIP would be larger than 4 GB. Use a smaller image size or WebP.");
 
       // Local file header (30 bytes + nameBytes)
       const lh = new ArrayBuffer(30);
@@ -530,6 +539,8 @@
 
   window.LPTools = Object.freeze({
     buildZip,
+    crc32,
+    sha256,
     downloadBlob,
     parseAttributesText,
     PQ_GENESIS_TIERS,
