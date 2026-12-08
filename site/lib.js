@@ -7,7 +7,7 @@
  *   - The site only talks to collections that the configured factory lists
  *     (factory.is_collection) and whose payment token is the configured STRK.
  *   - Approvals are always for the exact amount of one mint, never unlimited.
- * Wallets: Ready (Argent X), Braavos and any wallet that implements the Starknet Wallet API.
+ * Wallets: Ready (Argent X), Braavos, Cartridge Controller and any wallet implementing the Starknet Wallet API.
  */
 (() => {
   "use strict";
@@ -599,13 +599,34 @@
     return /^data:image\/(svg\+xml|png|jpeg|webp)/.test(icon) ? icon : "";
   }
 
+  const CARTRIDGE_BUNDLE = "./vendor/cartridge-0.14.2.js";
+  let cartridgePromise = null;
+  async function loadCartridge() {
+    if (window.starknet_controller) return window.starknet_controller;
+    if (!cartridgePromise) {
+      const url = new URL(CARTRIDGE_BUNDLE, location.href).href;
+      cartridgePromise = import(url).then((mod) => {
+        const create = mod.createController || mod.default;
+        return create({
+          defaultChainId: CHAIN_IDS[network],
+          lazyload: true,
+          errorDisplayMode: "modal",
+        });
+      }).catch((err) => {
+        cartridgePromise = null;
+        throw err;
+      });
+    }
+    return cartridgePromise;
+  }
+
   let walletDialog = null;
   function ensureWalletDialog() {
     if (walletDialog) return walletDialog;
     const list = el("div", { className: "wallet-list", id: "walletList" });
     const mobile = el("a", { className: "btn btn-ghost", id: "braavosMobile", target: "_blank", rel: "noopener noreferrer", text: "Open in Braavos mobile" });
     const none = el("div", { className: "no-wallet", id: "noWallet" },
-      el("p", { className: "muted", text: "No Starknet wallet found in this browser. Install one, then reload the page:" }),
+      el("p", { className: "muted", text: "Or install a browser extension wallet, then reload:" }),
       el("div", { className: "row-wrap" },
         el("a", { className: "btn btn-ghost", href: "https://www.ready.co/", target: "_blank", rel: "noopener noreferrer", text: "Ready (Argent X)" }),
         el("a", { className: "btn btn-ghost", href: "https://braavos.app/", target: "_blank", rel: "noopener noreferrer", text: "Braavos" }),
@@ -625,14 +646,37 @@
     const d = ensureWalletDialog();
     wallet.wallets = scanWallets();
     const list = $("walletList");
-    list.replaceChildren(...wallet.wallets.map((w) => {
+    const buttons = wallet.wallets.map((w) => {
       const src = walletIcon(w);
       const b = el("button", { type: "button", className: "btn btn-ghost wallet-option" },
         src ? el("img", { src, alt: "" }) : null, el("span", { text: clip(w.name, 40) }));
       b.addEventListener("click", async () => { d.close(); await connect(w, false); });
       return b;
-    }));
-    $("noWallet").hidden = wallet.wallets.length > 0;
+    });
+    if (!wallet.wallets.some((w) => w.id === "controller")) {
+      const cb = el("button", { type: "button", className: "btn btn-ghost wallet-option", id: "cartridgeWalletBtn" },
+        el("img", { src: "assets/cartridge.svg", alt: "" }),
+        el("span", { text: "Cartridge Controller" }),
+        el("span", { className: "wallet-tag", text: "Passkey · Social" }));
+      cb.addEventListener("click", async () => {
+        cb.disabled = true;
+        cb.classList.add("busy");
+        try {
+          const cw = await loadCartridge();
+          d.close();
+          await connect(cw, false);
+        } catch (_) {
+          toast("Could not load Cartridge Controller.", "err");
+        } finally {
+          cb.disabled = false;
+          cb.classList.remove("busy");
+        }
+      });
+      buttons.push(cb);
+    }
+    list.replaceChildren(...buttons);
+    const hasExt = wallet.wallets.some((w) => w.id !== "controller");
+    $("noWallet").hidden = hasExt;
     const dappPath = location.host + location.pathname + location.search;
     $("braavosMobile").href = `https://link.braavos.app/dapp/${encodeURIComponent(dappPath)}`;
     if (!d.open) d.showModal();
@@ -661,9 +705,13 @@
   }
 
   function disconnect() {
+    const prev = wallet.wallet;
     wallet.wallet = null;
     wallet.account = "";
     try { localStorage.removeItem("lpwallet"); } catch (_) {}
+    if (prev && typeof prev.disconnect === "function") {
+      try { Promise.resolve(prev.disconnect()).catch(() => {}); } catch (_) {}
+    }
     notify();
   }
 
@@ -919,8 +967,17 @@
     setTimeout(async () => {
       let saved = "";
       try { saved = localStorage.getItem("lpwallet") || ""; } catch (_) {}
-      const w = scanWallets().find((x) => x.id === saved);
-      if (w) await connect(w, true);
+      const qs = location.search || "";
+      const isCartridgeReturn = qs.includes("controller_standalone=") || qs.includes("controller_redirect");
+      if (saved === "controller" || isCartridgeReturn) {
+        try {
+          const cw = await loadCartridge();
+          if (cw) await connect(cw, !isCartridgeReturn);
+        } catch (_) {}
+      } else {
+        const w = scanWallets().find((x) => x.id === saved);
+        if (w) await connect(w, true);
+      }
       renderWalletButton();
     }, 500);
   }

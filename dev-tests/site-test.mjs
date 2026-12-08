@@ -296,7 +296,7 @@ function configJs(factory, { genesis = "" } = {}) {
     .replace(/mainnet: \[[^\]]*\]/, 'mainnet: ["https://rpc.test/mainnet"]');
 }
 
-async function openPage(browser, chain, { factory = FACTORY, account = ACCOUNT, mobile = false, reject = false, genesis = "" } = {}) {
+async function openPage(browser, chain, { factory = FACTORY, account = ACCOUNT, mobile = false, reject = false, genesis = "", mockWallet = true } = {}) {
   const context = await browser.newContext(mobile ? { ...devices["iPhone 13"] } : { viewport: { width: 1360, height: 900 } });
   const page = await context.newPage();
   page.errors = [];
@@ -352,23 +352,25 @@ async function openPage(browser, chain, { factory = FACTORY, account = ACCOUNT, 
     }
     return h;
   });
-  await page.addInitScript((acct) => {
-    window.starknet_mock = {
-      id: "mockwallet", name: "Mock Wallet", icon: "",
-      request: async ({ type, params }) => {
-        if (type === "wallet_requestAccounts") return [acct];
-        if (type === "wallet_requestChainId") return "0x534e5f4d41494e";
-        if (type === "wallet_switchStarknetChain") return true;
-        if (type === "wallet_addInvokeTransaction") {
-          const r = await window.__invoke(JSON.stringify(params.calls));
-          if (r === "reject") throw new Error("User abort");
-          return { transaction_hash: r };
-        }
-        throw new Error("unsupported " + type);
-      },
-      on: () => {}, off: () => {},
-    };
-  }, account);
+  if (mockWallet) {
+    await page.addInitScript((acct) => {
+      window.starknet_mock = {
+        id: "mockwallet", name: "Mock Wallet", icon: "",
+        request: async ({ type, params }) => {
+          if (type === "wallet_requestAccounts") return [acct];
+          if (type === "wallet_requestChainId") return "0x534e5f4d41494e";
+          if (type === "wallet_switchStarknetChain") return true;
+          if (type === "wallet_addInvokeTransaction") {
+            const r = await window.__invoke(JSON.stringify(params.calls));
+            if (r === "reject") throw new Error("User abort");
+            return { transaction_hash: r };
+          }
+          throw new Error("unsupported " + type);
+        },
+        on: () => {}, off: () => {},
+      };
+    }, account);
+  }
   return page;
 }
 
@@ -1035,6 +1037,63 @@ const browser = await chromium.launch();
   const cfg = read("config.js");
   check(cfg.includes('factoryAddress: "0x058e6dde28cae9d047125a3878001afeaf93d8cb72100afd6edd4433e2131f58"') && cfg.includes('network: "mainnet"')
     && /mainnet: \[\s*"https:\/\/starknet-rpc\.publicnode\.com"/.test(cfg), "Z3 config.js keeps the live mainnet factory, network and publicnode-first RPC order");
+  const cspMatch = rule("/*").match(/Content-Security-Policy:\s*(.+)/);
+  const cspVal = cspMatch ? cspMatch[1].trim() : "";
+  check(
+    cspVal.includes("frame-src https://x.cartridge.gg") &&
+    cspVal.includes("script-src 'self'") &&
+    cspVal.includes("style-src 'self'") &&
+    cspVal.includes("object-src 'none'") &&
+    cspVal.includes("frame-ancestors 'none'") &&
+    /Cache-Control: public, max-age=31536000, immutable/.test(rule("/vendor/*")) &&
+    html.every(([, t]) => /http-equiv="Content-Security-Policy"[^>]*frame-src https:\/\/x\.cartridge\.gg/.test(t)),
+    "W3 _headers & HTML meta CSP allow x.cartridge.gg frame-src with strict self rules & immutable /vendor/* cache",
+  );
+}
+
+// W. Cartridge Controller wallet (lazy-loaded, works without browser extensions under strict CSP)
+{
+  const chain = makeChain();
+  const cspHeader = fs.readFileSync(path.join(SITE, "_headers"), "utf8").match(/Content-Security-Policy:\s*(.+)/)[1].trim();
+  const page = await openPage(browser, chain, { mockWallet: false });
+  await page.route(BASE + "index.html", async (route) => {
+    const html = fs.readFileSync(path.join(SITE, "index.html"), "utf8");
+    await route.fulfill({
+      status: 200,
+      contentType: "text/html; charset=utf-8",
+      headers: { "Content-Security-Policy": cspHeader },
+      body: html,
+    });
+  });
+  await page.route("https://x.cartridge.gg/**", (route) =>
+    route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><html><body>cartridge stub</body></html>" }),
+  );
+  await page.addInitScript(() => {
+    window.__cspViolations = [];
+    document.addEventListener("securitypolicyviolation", (e) => {
+      window.__cspViolations.push(`${e.violatedDirective}:${e.blockedURI}`);
+    });
+  });
+
+  await page.goto(BASE + "index.html");
+  await page.waitForSelector("#grid .c-card:not(.skeleton)");
+  await page.click("#walletBtn");
+  await page.waitForSelector("#walletDialog[open]");
+  const btnText = await text(page, "#cartridgeWalletBtn");
+  const noWalletVisible = await page.locator("#noWallet").isVisible();
+  check(btnText.includes("Cartridge Controller") && noWalletVisible, "W1 no-extension browser sees Cartridge Controller alongside extension install links");
+
+  await page.click("#cartridgeWalletBtn");
+  await page.waitForFunction(() =>
+    window.starknet_controller &&
+    window.starknet_controller.id === "controller" &&
+    typeof window.starknet_controller.request === "function" &&
+    document.querySelector('iframe[src*="x.cartridge.gg"]'),
+  );
+  await page.waitForTimeout(200);
+  const violations = await page.evaluate(() => window.__cspViolations);
+  check(!violations.length && !page.errors.length, `W2 Cartridge lazy-load + x.cartridge.gg iframe mounts with zero CSP/console errors ${violations.join(",")};${page.errors.join(",")}`);
+  await page.context().close();
 }
 
 await browser.close();

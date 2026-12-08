@@ -804,6 +804,7 @@ td .btn-primary:hover:not(:disabled), #lookupResult .btn-primary:hover:not(:disa
 .wallet-list { display: grid; gap: 8px; margin-bottom: 12px; }
 .wallet-option { justify-content: flex-start; }
 .wallet-option img { width: 22px; height: 22px; border-radius: var(--r-sm); }
+.wallet-option .wallet-tag { margin-left: auto; font: 500 0.68rem var(--mono); letter-spacing: 0.06em; color: var(--ink-3); text-transform: uppercase; }
 .no-wallet { display: grid; gap: 12px; margin-bottom: 12px; }
 .token-dialog { width: min(94vw, 880px); }
 .token-body { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
