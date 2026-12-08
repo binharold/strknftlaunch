@@ -65,7 +65,7 @@ window.LPCONFIG = {
   },
 
   links: {
-    twitter: "",
+    twitter: "https://x.com/StarknetQuanta",
     discord: "",
     source: "https://github.com/binharold/strknftlaunch",
   },
