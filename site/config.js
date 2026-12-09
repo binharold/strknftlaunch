@@ -37,6 +37,7 @@ window.LPCONFIG = {
     mainnet: [
       "https://starknet-rpc.publicnode.com",
       "https://api.zan.top/public/starknet-mainnet/rpc/v0_10",
+      "https://starknet.api.onfinality.io/public",
     ],
     sepolia: [
       "https://starknet-sepolia-rpc.publicnode.com",
@@ -48,11 +49,11 @@ window.LPCONFIG = {
   // IPFS gateways for metadata and images, tried in order (each must end with /).
   // A dedicated gateway (Pinata, Filebase, ...) placed FIRST makes images load much faster.
   ipfsGateways: [
+    "https://ipfs.filebase.io/ipfs/",
+    "https://gateway.pinata.cloud/ipfs/",
+    // Fallbacks when Filebase/Pinata are busy or blocked in a region.
     "https://ipfs.io/ipfs/",
     "https://dweb.link/ipfs/",
-    // Fallbacks run by other operators, used when the two above are rate limited.
-    "https://gateway.pinata.cloud/ipfs/",
-    "https://ipfs.filebase.io/ipfs/",
   ],
 
   // Optional "View on marketplace" link in the token window.

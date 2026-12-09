@@ -46,6 +46,10 @@
     if (!home.queue.length) return false;
     const batch = home.queue.splice(0, DETAIL_BATCH);
     const details = await LP.loadCollections(batch.map((e) => e.collection));
+    if (details.every((d) => !d)) {
+      home.queue.unshift(...batch);
+      throw new Error("read failed");
+    }
     batch.forEach((entry, k) => {
       const d = details[k];
       if (d && LP.tokenOk(d.info)) home.rows.push({ entry, ...d });

@@ -160,9 +160,18 @@
   // ------------------------------------------------------------------
   const rpcUrls = () => ((C.rpcUrls && C.rpcUrls[network]) || []).filter((u) => safeUrl(u));
   const BATCH_SIZE = 40;
+  const BATCH_SKIP_MS = 10 * 60 * 1000;
+  const HEDGE_MS = 1500;
+  const batchBadUntil = new Map();
+  let preferredBatchUrl = "";
 
-  async function postJson(url, body, ms = 12000) {
+  async function postJson(url, body, ms = 12000, extSignal = null) {
     const ctrl = new AbortController();
+    const onExtAbort = () => ctrl.abort();
+    if (extSignal) {
+      if (extSignal.aborted) ctrl.abort();
+      else extSignal.addEventListener("abort", onExtAbort, { once: true });
+    }
     const timer = setTimeout(() => ctrl.abort(), ms);
     try {
       const res = await fetch(url, {
@@ -176,14 +185,17 @@
       return await res.json();
     } finally {
       clearTimeout(timer);
+      if (extSignal) extSignal.removeEventListener("abort", onExtAbort);
     }
   }
 
   async function rpc(method, params) {
+    const urls = rpcUrls();
     let lastErr = new Error("No RPC endpoint configured");
-    for (const url of rpcUrls()) {
+    for (let i = 0; i < urls.length; i++) {
       try {
-        const json = await postJson(url, { jsonrpc: "2.0", id: 1, method, params });
+        const ms = i < urls.length - 1 ? 6000 : 12000;
+        const json = await postJson(urls[i], { jsonrpc: "2.0", id: 1, method, params }, ms);
         if (json.error) {
           const e = new Error((json.error.data && JSON.stringify(json.error.data)) || json.error.message || "RPC error");
           e.rpcCode = json.error.code;
@@ -192,7 +204,7 @@
         return json.result;
       } catch (e) {
         lastErr = e;
-        if (e.rpcCode !== undefined) throw e; // a real contract error: do not retry elsewhere
+        if (typeof e.rpcCode === "number" && e.rpcCode > 0) throw e; // real contract/tx error: do not retry elsewhere
       }
     }
     throw lastErr;
@@ -213,20 +225,7 @@
     return out;
   }
 
-  async function rpcChunk(method, list) {
-    for (const url of rpcUrls()) {
-      try {
-        const res = await postJson(url, list.map((params, id) => ({ jsonrpc: "2.0", id, method, params })), 20000);
-        if (!Array.isArray(res)) continue;
-        const out = new Array(list.length);
-        for (const r of res) {
-          if (r && Number.isInteger(r.id) && r.id >= 0 && r.id < list.length) {
-            out[r.id] = r.error ? { error: r.error } : { result: r.result };
-          }
-        }
-        if (out.every(Boolean)) return out;
-      } catch (_) { /* next node */ }
-    }
+  async function rpcSingleMany(method, list) {
     const out = new Array(list.length);
     let next = 0;
     const worker = async () => {
@@ -237,6 +236,91 @@
     };
     await Promise.all(Array.from({ length: Math.min(6, list.length) }, worker));
     return out;
+  }
+
+  async function rpcBatchOne(url, method, list, ms, signal) {
+    const res = await postJson(url, list.map((params, id) => ({ jsonrpc: "2.0", id, method, params })), ms, signal);
+    if (!Array.isArray(res)) throw new Error("batch rejected");
+    const out = new Array(list.length);
+    for (const r of res) {
+      if (r && Number.isInteger(r.id) && r.id >= 0 && r.id < list.length) {
+        if (r.error && !(typeof r.error.code === "number" && r.error.code > 0)) {
+          throw new Error(r.error.message || "batch node error");
+        }
+        out[r.id] = r.error ? { error: r.error } : { result: r.result };
+      }
+    }
+    if (!out.every(Boolean)) throw new Error("incomplete batch");
+    return out;
+  }
+
+  function raceBatch(candidates, method, list) {
+    return new Promise((resolve) => {
+      const ctrls = candidates.map(() => new AbortController());
+      const timers = [];
+      let started = 0;
+      let settled = 0;
+      let done = false;
+
+      const finish = (res) => {
+        if (done) return;
+        done = true;
+        timers.forEach(clearTimeout);
+        ctrls.forEach((c) => { try { c.abort(); } catch (_) {} });
+        resolve(res);
+      };
+
+      const launch = (idx) => {
+        if (done || idx >= candidates.length || started > idx) return;
+        started = idx + 1;
+        const url = candidates[idx];
+        const ms = idx < candidates.length - 1 ? 5000 : 10000;
+        if (idx + 1 < candidates.length) {
+          timers.push(setTimeout(() => launch(idx + 1), HEDGE_MS));
+        }
+        rpcBatchOne(url, method, list, ms, ctrls[idx].signal).then(
+          (out) => {
+            if (done) return;
+            const now = Date.now();
+            preferredBatchUrl = url;
+            batchBadUntil.delete(url);
+            for (let j = 0; j < idx; j++) batchBadUntil.set(candidates[j], now + BATCH_SKIP_MS);
+            finish(out);
+          },
+          () => {
+            if (done) return;
+            batchBadUntil.set(url, Date.now() + BATCH_SKIP_MS);
+            if (preferredBatchUrl === url) preferredBatchUrl = "";
+            settled++;
+            if (settled >= candidates.length) finish(null);
+            else launch(idx + 1);
+          },
+        );
+      };
+
+      launch(0);
+    });
+  }
+
+  async function rpcChunk(method, list) {
+    if (!list.length) return [];
+    if (list.length <= 6) return rpcSingleMany(method, list);
+    const now = Date.now();
+    const all = rpcUrls();
+    const seen = new Set();
+    const candidates = [];
+    const pushIfOk = (u) => {
+      if (!u || seen.has(u) || !all.includes(u)) return;
+      seen.add(u);
+      if ((batchBadUntil.get(u) || 0) <= now) candidates.push(u);
+    };
+    pushIfOk(preferredBatchUrl);
+    for (const u of all) pushIfOk(u);
+    if (candidates.length) {
+      const res = await raceBatch(candidates, method, list);
+      if (res) return res;
+    }
+    return rpcSingleMany(method, list);
   }
 
   // ------------------------------------------------------------------
@@ -374,11 +458,9 @@
   /** The gatekeeper: a collection is used only if the factory lists it and it pays in STRK. */
   async function verifyCollection(address) {
     if (!factory || !isAddress(address)) return { ok: false, reason: "invalid" };
-    const res = await rpcMany("starknet_call", [
-      callReq(factory, SEL.is_collection, [address]),
-    ]);
-    if (!res[0] || !res[0].result) throw new Error("rpc");
-    if (!bool(res[0].result[0])) return { ok: false, reason: "unknown" };
+    const res = await call(factory, SEL.is_collection, [address]);
+    if (!res || !res.length) throw new Error("rpc");
+    if (!bool(res[0])) return { ok: false, reason: "unknown" };
     const entry = decodeEntryAt(await call(factory, SEL.collection_entry, [address]), 0);
     return { ok: true, entry };
   }
@@ -422,7 +504,7 @@
   // ------------------------------------------------------------------
   // Metadata (IPFS / https / inline data: JSON) — all treated as untrusted input
   // ------------------------------------------------------------------
-  const DEFAULT_GATEWAYS = ["https://ipfs.io/ipfs/", "https://dweb.link/ipfs/", "https://gateway.pinata.cloud/ipfs/", "https://ipfs.filebase.io/ipfs/"];
+  const DEFAULT_GATEWAYS = ["https://ipfs.filebase.io/ipfs/", "https://gateway.pinata.cloud/ipfs/", "https://ipfs.io/ipfs/", "https://dweb.link/ipfs/"];
   const gateways = (Array.isArray(C.ipfsGateways) ? C.ipfsGateways : DEFAULT_GATEWAYS)
     .filter((g) => safeUrl(g) && g.endsWith("/"));
 
@@ -486,11 +568,12 @@
     const p = (async () => {
       const inline = parseDataJson(key);
       if (inline !== undefined) return inline;
-      for (const url of httpCandidates(key, false)) {
+      const urls = httpCandidates(key, false);
+      for (let i = 0; i < urls.length; i++) {
         const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), 15000);
+        const timer = setTimeout(() => ctrl.abort(), i < urls.length - 1 ? 8000 : 15000);
         try {
-          const res = await fetch(url, { signal: ctrl.signal, credentials: "omit", referrerPolicy: "no-referrer" });
+          const res = await fetch(urls[i], { signal: ctrl.signal, credentials: "omit", referrerPolicy: "no-referrer" });
           if (!res.ok) continue;
           const text = await res.text();
           if (text.length > 200000) continue;

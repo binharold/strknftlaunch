@@ -1047,6 +1047,48 @@ const browser = await chromium.launch();
   await page.context().close();
 }
 
+// G3-G4. Primary RPC answers single calls but hangs on JSON-RPC batch arrays (PublicNode regression)
+{
+  const chain = makeChain();
+  chain.cols[0].minted = 10n;
+  for (let k = 1; k <= 10; k++) chain.cols[0].owners.set(k, k === 2 ? ACCOUNT : OTHER);
+  const page = await openPage(browser, chain);
+  let hangBatchHits = 0;
+  const releasePending = [];
+  await page.route(/\/config\.js$/, (r) => r.fulfill({
+    contentType: "text/javascript",
+    body: configJs(FACTORY).replace('mainnet: ["https://rpc.test/mainnet"]', 'mainnet: ["https://rpc.test/hang-batch", "https://rpc.test/ok"]'),
+  }));
+  await page.route("https://rpc.test/hang-batch", async (route) => {
+    const body = JSON.parse(route.request().postData());
+    if (Array.isArray(body)) {
+      hangBatchHits++;
+      await new Promise((r) => releasePending.push(r));
+      try { await route.abort(); } catch (_) {}
+      return;
+    }
+    return route.fallback();
+  });
+
+  await page.goto(BASE + "index.html");
+  await page.waitForFunction(() => document.querySelectorAll("#featuredGrid a.c-card").length === 1 && document.querySelectorAll("#grid a.c-card").length >= 4, null, { timeout: 6000 });
+  check((await text(page, "#featuredGrid h3")) === "Superposed" && hangBatchHits === 1 && !page.errors.length,
+    `G3 home loads featured and full grid despite primary hanging on batches (hangBatchHits=${hangBatchHits})`);
+
+  hangBatchHits = 0;
+  await page.goto(BASE + "collection.html?c=" + chain.cols[0].address);
+  await page.waitForFunction(() => document.getElementById("cName").textContent === "Superposed" && document.querySelectorAll("#galGrid .owner").length === 10 && [...document.querySelectorAll("#galGrid .owner")].every((n) => n.textContent.trim().length > 0), null, { timeout: 6000 });
+  const hitsAfterGallery = hangBatchHits;
+  await connectWallet(page);
+  await page.click("#galMine");
+  await page.waitForFunction(() => document.getElementById("galMineCount").textContent === "(1)", null, { timeout: 6000 });
+  check(hitsAfterGallery === 1 && hangBatchHits === 1 && !page.errors.length,
+    `G4 collection gallery hedges batch timeout to healthy node and caches unhealthy batch node (hits=${hangBatchHits})`);
+
+  releasePending.forEach((r) => r());
+  await page.context().close();
+}
+
 // H. Selectors used by the site match starknet.js
 {
   const lib = fs.readFileSync(path.join(SITE, "lib.js"), "utf8");
