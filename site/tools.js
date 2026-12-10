@@ -293,7 +293,7 @@
           ["Standard", `${t.nist} · ${t.level}`],
           ["Seed used", r.seed],
           ["Shuffle fingerprint", r.fingerprint],
-        ].flatMap(([k, v]) => [LP.el("dt", { text: k }), LP.el("dd", { text: v })]));
+        ].flatMap(([k, v]) => [LP.el("dt", { text: k }), LP.el("dd", { text: v, className: k === "Seed used" || k === "Shuffle fingerprint" ? "mono" : null })]));
         $("gvResult").hidden = false;
         LP.setStatus($("gvStatus"), `Token #${r.tokenId} is ${t.name} (${t.tier}).`, "ok");
       } catch (err) {

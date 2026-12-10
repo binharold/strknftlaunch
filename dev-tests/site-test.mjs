@@ -22,6 +22,8 @@ fs.mkdirSync(SHOTS, { recursive: true });
 const abiOf = (name) => JSON.parse(fs.readFileSync(path.join(ROOT, "contracts/target/release", `strknftlaunch_${name}.contract_class.json`), "utf8")).abi;
 const factoryCD = new CallData(abiOf("LaunchpadFactory"));
 const collectionCD = new CallData(abiOf("LaunchCollection"));
+const factoryV2CD = new CallData(abiOf("LaunchpadFactoryV2"));
+const collectionV2CD = new CallData(abiOf("LaunchCollectionV2"));
 
 // ---------------------------------------------------------------------------
 // Static server
@@ -45,9 +47,12 @@ const a64 = (n) => "0x" + BigInt(n).toString(16).padStart(64, "0");
 const same = (a, b) => { try { return BigInt(a) === BigInt(b); } catch { return false; } };
 const SEL = Object.fromEntries(["platform_info", "collections_page", "collection_entry", "is_collection", "creator_collection_count", "creator_collection_at",
   "launch_info", "name", "symbol", "contract_uri", "unrevealed_uri", "base_uri", "minted_by", "balance_of", "owner_of", "token_uri", "royalty_info",
-  "CollectionCreated", "Minted"].map((n) => [n, hash.getSelectorFromName(n)]));
+  "CollectionCreated", "Minted", "trust_info"].map((n) => [n, hash.getSelectorFromName(n)]));
 
 const FACTORY = a64("0x01fac70000000000000000000000000000000000000000000000000000000f1");
+const FACTORY_V2 = a64("0x02fac70000000000000000000000000000000000000000000000000000000f2");
+const sha256n = (str) => BigInt("0x" + crypto.createHash("sha256").update(Buffer.from(str, "utf8")).digest("hex"));
+const AUTO_FREEZE = 604800;
 const STRK = a64("0x04718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d");
 const FAKE_TOKEN = a64("0x00bad000000000000000000000000000000000000000000000000000000000bad");
 const ACCOUNT = a64("0x0777aaa000000000000000000000000000000000000000000000000000000001");
@@ -63,7 +68,14 @@ const CID = {
   hidden: "bafkreihiddenjson00000000000000000000000000000000000000",
   hiddenImg: "bafkreihiddenimg000000000000000000000000000000000000000",
   meta: "bafybeimetadatafolder00000000000000000000000000000000000",
+  rar: "bafybeiraritytraitsfolder0000000000000000000000000000000",
 };
+/** Traits of the rarity test folder (CID.rar): 8 tokens, #3 rarest, #7 lacks "Spin". */
+const rarTraits = (id) => [
+  ...(id === 7 ? [] : [{ trait_type: "Spin", value: id % 2 ? "Up" : "Down" }]),
+  { trait_type: "Charge", value: id === 3 ? "Exotic" : "Neutral" },
+  { trait_type: "Glow", value: id % 4 === 0 ? "Bright" : "Dim" },
+];
 const b64json = (o) => "data:application/json;base64," + Buffer.from(JSON.stringify(o), "utf8").toString("base64");
 const svg = (label, hue) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><defs><radialGradient id="g" cx="40%" cy="35%" r="70%"><stop offset="0" stop-color="hsl(${hue},90%,70%)"/><stop offset="1" stop-color="#05060f"/></radialGradient></defs><rect width="256" height="256" fill="#0b0f18"/><circle cx="128" cy="128" r="92" fill="url(#g)"/><text x="128" y="140" font-family="monospace" font-size="30" fill="#fff" text-anchor="middle">${label}</text></svg>`;
 
@@ -140,6 +152,7 @@ function refGenesis(seed) {
 function makeChain() {
   const chain = {
     platform: { owner: PLATFORM_OWNER, treasury: PTREASURY, feeBps: 500, paused: false, classHash: "0x1234abcd" },
+    platformV2: { owner: PLATFORM_OWNER, treasury: PTREASURY, feeBps: 400, paused: false, classHash: "0x5678ef" },
     cols: [],
     receipts: new Map(),
     invokes: [],
@@ -147,18 +160,23 @@ function makeChain() {
     nonce: 1,
   };
   const add = (o) => {
-    const index = chain.cols.length;
+    const serial = chain.cols.length;
+    const reg = (o && o.factory) || FACTORY;
+    const index = chain.cols.filter((x) => same(x.factory, reg)).length;
     const c = {
-      address: a64(0xc011ec7000n + BigInt(index)),
-      creator: OTHER, index, createdAt: NOW - 86400 * (10 - index), feeBps: 500, verified: false, hidden: false,
+      address: a64(0xc011ec7000n + BigInt(serial)),
+      creator: OTHER, index, createdAt: NOW - 86400 * (10 - serial), feeBps: 500, verified: false, hidden: false,
       name: "Collection " + index, symbol: "C" + index,
       contractUri: b64json({ name: "x", description: "A test collection.", image: `ipfs://${CID.img}` }),
       hiddenUri: `ipfs://${CID.hidden}`, baseUri: "",
       minted: 0n, supply: 100n, price: 10n * STRK_UNIT, token: STRK, saleActive: true, maxPerWallet: 5, revealed: false,
       mintStart: 0, frozen: false, royaltyBps: 500, royaltyReceiver: OTHER, owner: OTHER, treasury: OTHER, factory: FACTORY,
       owners: new Map(), mintedBy: new Map(),
+      // v2 trust pack (ignored for v1 collections)
+      commit: 0n, reserve: 0, reserveMinted: 0, revealedAt: 0,
       ...o,
     };
+    if (c.revealed && !c.revealedAt && same(c.factory, FACTORY_V2)) c.revealedAt = NOW;
     chain.cols.push(c);
     return c;
   };
@@ -193,27 +211,39 @@ const entryFelts = (c) => [c.address, c.creator, hex(c.index), hex(c.createdAt),
 
 class RpcError extends Error { constructor(code, message) { super(message); this.code = code; } }
 
+const isV2Col = (c) => same(c.factory, FACTORY_V2);
+const regCols = (chain, reg) => chain.cols.filter((c) => same(c.factory, reg));
+/** v2: metadata freezes 7 days after the reveal. */
+const frozenNow = (c) => c.frozen || (isV2Col(c) && c.revealed && NOW >= c.revealedAt + AUTO_FREEZE);
+
 function callContract(chain, to, sel, cd) {
-  if (same(to, FACTORY)) {
-    const p = chain.platform;
-    if (same(sel, SEL.platform_info)) return [p.owner, p.treasury, hex(p.feeBps), hex(1000), STRK, p.classHash, hex(chain.cols.length), p.paused ? "0x1" : "0x0"];
+  if (same(to, FACTORY) || same(to, FACTORY_V2)) {
+    const reg = same(to, FACTORY) ? FACTORY : FACTORY_V2;
+    const p = reg === FACTORY ? chain.platform : chain.platformV2;
+    const cols = regCols(chain, reg);
+    if (same(sel, SEL.platform_info)) return [p.owner, p.treasury, hex(p.feeBps), hex(1000), STRK, p.classHash, hex(cols.length), p.paused ? "0x1" : "0x0"];
     if (same(sel, SEL.collections_page)) {
       const start = Number(BigInt(cd[0])), count = Math.min(Number(BigInt(cd[1])), 100);
-      const rows = chain.cols.slice(start, start + count);
+      const rows = cols.slice(start, start + count);
       return [hex(rows.length), ...rows.flatMap(entryFelts)];
     }
-    const col = cd[0] && chain.cols.find((c) => same(c.address, cd[0]));
+    const col = cd[0] && cols.find((c) => same(c.address, cd[0]));
     if (same(sel, SEL.is_collection)) return [col ? "0x1" : "0x0"];
     if (same(sel, SEL.collection_entry)) { if (!col) throw new RpcError(40, "Not a launchpad collection"); return entryFelts(col); }
-    if (same(sel, SEL.creator_collection_count)) return [hex(chain.cols.filter((c) => same(c.creator, cd[0])).length)];
-    if (same(sel, SEL.creator_collection_at)) return [chain.cols.filter((c) => same(c.creator, cd[0]))[Number(BigInt(cd[1]))].address];
+    if (same(sel, SEL.creator_collection_count)) return [hex(cols.filter((c) => same(c.creator, cd[0])).length)];
+    if (same(sel, SEL.creator_collection_at)) return [cols.filter((c) => same(c.creator, cd[0]))[Number(BigInt(cd[1]))].address];
   }
   if (same(to, STRK) && same(sel, SEL.balance_of)) return u256f(1000n * STRK_UNIT);
   const c = chain.cols.find((x) => same(x.address, to));
   if (!c) throw new RpcError(20, "Contract not found");
   if (same(sel, SEL.launch_info)) {
     return [...u256f(c.minted), ...u256f(c.supply), ...u256f(c.price), c.token, c.saleActive ? "0x1" : "0x0", hex(c.maxPerWallet), c.revealed ? "0x1" : "0x0",
-      hex(c.mintStart), hex(NOW), c.frozen ? "0x1" : "0x0", hex(c.feeBps), hex(c.royaltyBps), c.owner, c.treasury, c.factory];
+      hex(c.mintStart), hex(NOW), frozenNow(c) ? "0x1" : "0x0", hex(c.feeBps), hex(c.royaltyBps), c.owner, c.treasury, c.factory];
+  }
+  if (same(sel, SEL.trust_info)) {
+    if (!isV2Col(c)) throw new RpcError(21, "Entry point not found");
+    const pub = c.minted - BigInt(c.reserveMinted);
+    return [hex(2), ...u256f(c.commit), hex(c.reserve), hex(c.reserveMinted), ...u256f(pub), hex(c.revealedAt), hex(c.revealed ? c.revealedAt + AUTO_FREEZE : 0), pub > 0n ? "0x1" : "0x0"];
   }
   if (same(sel, SEL.name)) return ba(c.name);
   if (same(sel, SEL.symbol)) return ba(c.symbol);
@@ -257,6 +287,10 @@ function applyCalls(chain, calls, account) {
       if (!c.saleActive) throw "Sale is not active";
       if (NOW < c.mintStart) throw "Mint has not started";
       if (c.minted + BigInt(qty) > c.supply) throw "Exceeds max supply";
+      if (isV2Col(c) && (same(account, c.owner) || same(account, c.treasury))) {
+        if (c.reserveMinted + qty > c.reserve) throw "Creator reserve exceeded";
+        c.reserveMinted += qty;
+      }
       const first = c.minted + 1n;
       for (let i = 0; i < qty; i++) c.owners.set(Number(first) + i, account);
       c.minted += BigInt(qty);
@@ -266,8 +300,9 @@ function applyCalls(chain, calls, account) {
       k++;
       continue;
     }
-    if (same(to, FACTORY)) {
-      const p = chain.platform;
+    if (same(to, FACTORY) || same(to, FACTORY_V2)) {
+      const reg = same(to, FACTORY) ? FACTORY : FACTORY_V2;
+      const p = reg === FACTORY ? chain.platform : chain.platformV2;
       if (ep === "create_collection") {
         if (p.paused) throw "Creation is paused";
         let i = 0; const s = [];
@@ -276,19 +311,29 @@ function applyCalls(chain, calls, account) {
         const price = BigInt(cd[i + 2]) + (BigInt(cd[i + 3]) << 128n);
         const limit = Number(BigInt(cd[i + 4])), start = Number(BigInt(cd[i + 5])), royalty = Number(BigInt(cd[i + 6])), treasury = cd[i + 7];
         if (price <= 0n) throw "Price must be > 0";
+        let v2 = {};
+        if (reg === FACTORY_V2) {
+          if (cd.length !== i + 11) throw "v2 calldata: bad length";
+          const commit = BigInt(cd[i + 8]) + (BigInt(cd[i + 9]) << 128n);
+          const reserve = Number(BigInt(cd[i + 10]));
+          if (BigInt(reserve) * 10000n > supply * 1000n) throw "Reserve above 10%";
+          if (s[4].length && commit !== 0n && sha256n(s[4]) !== commit) throw "Reveal does not match commit";
+          v2 = { commit, reserve, revealedAt: s[4].length ? NOW : 0 };
+        } else if (cd.length !== i + 8) throw "v1 calldata: bad length";
         const c = chain.add({
           name: s[0], symbol: s[1], contractUri: s[2], hiddenUri: s[3], baseUri: s[4], revealed: s[4].length > 0,
           supply, price, maxPerWallet: limit, mintStart: start, royaltyBps: royalty, creator: account, owner: account,
           treasury: BigInt(treasury) === 0n ? account : a64(treasury), royaltyReceiver: account, createdAt: NOW, feeBps: p.feeBps,
+          factory: reg, ...v2,
         });
-        events.push({ from_address: FACTORY, keys: [SEL.CollectionCreated, c.address, account], data: [hex(c.index), hex(p.feeBps)] });
+        events.push({ from_address: reg, keys: [SEL.CollectionCreated, c.address, account], data: [hex(c.index), hex(p.feeBps)] });
         continue;
       }
       if (!same(account, p.owner)) throw "Caller is not the owner";
       if (ep === "set_platform_fee_bps") { p.feeBps = Number(BigInt(cd[0])); continue; }
       if (ep === "set_platform_treasury") { p.treasury = a64(cd[0]); continue; }
       if (ep === "set_creation_paused") { p.paused = BigInt(cd[0]) === 1n; continue; }
-      const c = col(cd[0]);
+      const c = regCols(chain, reg).find((x) => same(x.address, cd[0]));
       if (!c) throw "Not a launchpad collection";
       if (ep === "set_verified") { c.verified = BigInt(cd[1]) === 1n; continue; }
       if (ep === "set_hidden") { c.hidden = BigInt(cd[1]) === 1n; continue; }
@@ -300,14 +345,39 @@ function applyCalls(chain, calls, account) {
     switch (ep) {
       case "set_sale_active": c.saleActive = BigInt(cd[0]) === 1n; break;
       case "set_mint_start": c.mintStart = Number(BigInt(cd[0])); break;
-      case "set_mint_price": c.price = BigInt(cd[0]) + (BigInt(cd[1]) << 128n); if (c.price === 0n) throw "Price must be > 0"; break;
+      case "set_mint_price": {
+        const np = BigInt(cd[0]) + (BigInt(cd[1]) << 128n);
+        if (np === 0n) throw "Price must be > 0";
+        if (isV2Col(c) && c.minted - BigInt(c.reserveMinted) > 0n && np > c.price) throw "Price can only go down";
+        c.price = np;
+        break;
+      }
       case "set_max_per_wallet": c.maxPerWallet = Number(BigInt(cd[0])); break;
       case "reduce_max_supply": c.supply = BigInt(cd[0]) + (BigInt(cd[1]) << 128n); break;
       case "set_treasury": c.treasury = a64(cd[0]); break;
       case "set_royalty": c.royaltyReceiver = a64(cd[0]); c.royaltyBps = Number(BigInt(cd[1])); break;
       case "set_contract_uri": c.contractUri = readBA(cd, 0)[0]; break;
       case "set_unrevealed_uri": c.hiddenUri = readBA(cd, 0)[0]; break;
-      case "reveal": c.baseUri = readBA(cd, 0)[0]; c.revealed = true; break;
+      case "reveal": {
+        const u = readBA(cd, 0)[0];
+        if (frozenNow(c)) throw "Metadata is frozen";
+        if (isV2Col(c) && c.commit !== 0n && sha256n(u) !== c.commit) throw "Reveal does not match commit";
+        if (isV2Col(c) && !c.revealed) c.revealedAt = NOW;
+        c.baseUri = u;
+        c.revealed = true;
+        break;
+      }
+      case "reserve_mint": {
+        if (!isV2Col(c)) throw "Entry point not found";
+        const qty = Number(BigInt(cd[1]));
+        if (c.reserveMinted + qty > c.reserve) throw "Creator reserve exceeded";
+        if (c.minted + BigInt(qty) > c.supply) throw "Exceeds max supply";
+        const first = c.minted + 1n;
+        for (let k = 0; k < qty; k++) c.owners.set(Number(first) + k, a64(cd[0]));
+        c.minted += BigInt(qty);
+        c.reserveMinted += qty;
+        break;
+      }
       case "freeze_metadata": c.frozen = true; break;
       default: throw "unknown collection call " + ep;
     }
@@ -319,21 +389,22 @@ function applyCalls(chain, calls, account) {
 // Page setup: routes for config, RPC, IPFS; fake wallet
 // ---------------------------------------------------------------------------
 // Replaces whatever factory address config.js holds (the live mainnet one included).
-function configJs(factory, { genesis = "" } = {}) {
+function configJs(factory, { genesis = "", v2 = "" } = {}) {
   return fs.readFileSync(path.join(SITE, "config.js"), "utf8")
     .replace(/factoryAddress: "[^"]*"/, `factoryAddress: "${factory}"`)
+    .replace(/factoryV2Address: "[^"]*"/, `factoryV2Address: "${v2}"`)
     .replace(/featured: \[[^\]]*\]/, `featured: ["${a64(0xc011ec7000n)}"]`)
     .replace(/genesisCollection: "[^"]*"/, `genesisCollection: "${genesis}"`)
     .replace(/mainnet: \[[^\]]*\]/, 'mainnet: ["https://rpc.test/mainnet"]');
 }
 
-async function openPage(browser, chain, { factory = FACTORY, account = ACCOUNT, mobile = false, reject = false, genesis = "", mockWallet = true } = {}) {
+async function openPage(browser, chain, { factory = FACTORY, v2 = "", account = ACCOUNT, mobile = false, reject = false, genesis = "", mockWallet = true } = {}) {
   const context = await browser.newContext(mobile ? { ...devices["iPhone 13"] } : { viewport: { width: 1360, height: 900 } });
   const page = await context.newPage();
   page.errors = [];
   page.on("pageerror", (e) => page.errors.push("pageerror: " + e.message));
   page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) page.errors.push(m.text()); });
-  await page.route(/\/config\.js$/, (r) => r.fulfill({ contentType: "text/javascript", body: configJs(factory, { genesis }) }));
+  await page.route(/\/config\.js$/, (r) => r.fulfill({ contentType: "text/javascript", body: configJs(factory, { genesis, v2 }) }));
   await page.route("https://rpc.test/**", async (route) => {
     if (chain.rpcDown) return route.fulfill({ status: 503, body: "down" });
     const body = JSON.parse(route.request().postData());
@@ -356,8 +427,15 @@ async function openPage(browser, chain, { factory = FACTORY, account = ACCOUNT, 
     const out = Array.isArray(body) ? body.map(one) : one(body);
     await route.fulfill({ contentType: "application/json", body: JSON.stringify(out) });
   });
-  const ipfs = async (route) => {
-    const p = new URL(route.request().url()).pathname.replace(/^\/ipfs\//, "");
+  const ipfs = async (rt) => {
+    // Public gateways answer with CORS headers (the receipt card draws the art on a canvas).
+    const route = { fulfill: (o) => rt.fulfill({ ...o, headers: { "access-control-allow-origin": "*", ...(o.contentType ? { "content-type": o.contentType } : {}) } }) };
+    const p = new URL(rt.request().url()).pathname.replace(/^\/ipfs\//, "");
+    if (p.startsWith(CID.rar + "/")) {
+      const id = Number(p.split("/")[1]);
+      if (!(id >= 1 && id <= 8)) return route.fulfill({ status: 404, body: "" });
+      return route.fulfill({ contentType: "application/json", body: JSON.stringify({ name: "Rare Bird #" + id, image: `ipfs://${CID.img}`, attributes: rarTraits(id) }) });
+    }
     if (p === CID.coll) return route.fulfill({ contentType: "application/json", body: JSON.stringify({ description: "Cats from IPFS.", image: `ipfs://${CID.img}` }) });
     if (p === CID.img) return route.fulfill({ contentType: "image/svg+xml", body: svg("◆", 200) });
     if (p === CID.hidden) return route.fulfill({ contentType: "application/json", body: JSON.stringify({ name: "Unrevealed", image: `ipfs://${CID.hiddenImg}` }) });
@@ -413,7 +491,7 @@ async function connectWallet(page) {
 
 const text = (page, sel) => page.locator(sel).first().innerText();
 const shot = async (page, name) => {
-  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" })); // html has scroll-behavior: smooth
   await page.waitForTimeout(150);
   await page.screenshot({ path: path.join(SHOTS, name + ".png"), fullPage: false });
   // FULL=1 also saves full-page captures for design review.
@@ -459,7 +537,14 @@ const browser = await chromium.launch();
   const supCard = page.locator("#grid .c-card", { hasText: "Superposed" });
   check((await supCard.locator(".chip-verified").count()) === 1, "B6 verified badge on verified collection");
   const catCard = page.locator("#grid .c-card", { hasText: "Cyber Cats" });
-  check((await catCard.locator(".chip-warn").innerText()).includes("Unverified"), "B7 red Unverified chip");
+  check((await catCard.locator(".chip-warn").innerText()).includes("Unverified"), "B7 amber Unverified chip");
+  const seals = await page.evaluate(() => {
+    const lum = (c) => { const [r, g, b] = c.match(/[\d.]+/g).slice(0, 3).map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+    const v = document.querySelector("#grid .chip-verified"), w = document.querySelector("#grid .chip-warn");
+    const lv = lum(getComputedStyle(v).backgroundColor), lw = lum(getComputedStyle(w).backgroundColor);
+    return { texts: [v.textContent, w.textContent].join(), ratio: (Math.max(lv, lw) + 0.05) / (Math.min(lv, lw) + 0.05) };
+  });
+  check(seals.texts === "Verified,Unverified" && seals.ratio >= 3, `B27 Verified and Unverified seals differ in lightness, not only hue (${seals.ratio.toFixed(1)}:1), plain-text labels: ${seals.texts}`);
   check((await catCard.locator(".countdown").innerText()).startsWith("Starts in 01:00:0") || (await catCard.locator(".countdown").innerText()).startsWith("Starts in 00:59:"), "B8 upcoming countdown from chain time");
   check((await supCard.locator(".c-meta").innerText()).includes("44 STRK") && (await supCard.locator(".c-meta").innerText()).includes("3 / 512"), "B9 price and minted on card");
   check((await page.locator("#featuredSection").isVisible()) && (await text(page, "#featuredGrid h3")) === "Superposed", "B10 featured strip shows configured collection");
@@ -500,6 +585,26 @@ const browser = await chromium.launch();
   check(page.errors.length === 0, "B22 no console errors on home " + page.errors.join(" | "));
   check((await page.locator('a[href*="create.html?"]').count()) === 0 && !(await page.content()).includes("Launch Genesis Preset"), "B24 home: no copy-ready Genesis preset launch link");
   check((await text(page, "#genesisState")).includes("Launching Soon") && (await page.locator("#genesisMintLink").isHidden()) && (await page.locator('#genesis a[href="tools.html#zip"]').innerText()).includes("Verify PQ Rarity Math"), "B25 Genesis: Launching Soon badge and the rarity verifier link");
+  // Removing a stat or a rule must never leave a hole in a row (grid rules, not fixed counts).
+  const rowsFilled = (sel, pg = page) => pg.evaluate((s) => {
+    const box = document.querySelector(s), b = box.getBoundingClientRect(), cs = getComputedStyle(box);
+    const L = b.left + parseFloat(cs.borderLeftWidth) + parseFloat(cs.paddingLeft), R = b.right - parseFloat(cs.borderRightWidth) - parseFloat(cs.paddingRight);
+    const rows = new Map();
+    for (const c of box.children) {
+      const r = c.getBoundingClientRect(), k = Math.round(r.top), row = rows.get(k) || { l: Infinity, r: -Infinity };
+      row.l = Math.min(row.l, r.left); row.r = Math.max(row.r, r.right); rows.set(k, row);
+    }
+    return box.children.length + (([...rows.values()].every((row) => Math.abs(row.l - L) < 2 && Math.abs(row.r - R) < 2)) ? " ok" : " gap");
+  }, sel);
+  const layouts = [await rowsFilled(".telemetry-bar .stats"), await rowsFilled(".rules-matrix")];
+  await page.evaluate(() => { document.querySelector(".telemetry-bar .stat:last-child").remove(); document.querySelector(".rules-matrix > :last-child").remove(); });
+  layouts.push(await rowsFilled(".telemetry-bar .stats"), await rowsFilled(".rules-matrix"));
+  await page.evaluate(() => document.querySelector(".rules-matrix > :last-child").remove());
+  layouts.push(await rowsFilled(".rules-matrix"));
+  await page.setViewportSize({ width: 900, height: 900 });
+  await page.evaluate(() => document.querySelector(".rules-matrix > :last-child").remove());
+  layouts.push(await rowsFilled(".rules-matrix"), await rowsFilled(".telemetry-bar .stats"));
+  check(layouts.every((x) => x.endsWith(" ok")), "B28 stats strip and rules matrix keep full rows when items are removed: " + layouts.join(", "));
   await page.context().close();
 
   const g = await openPage(browser, chain, { genesis: chain.cols[0].address });
@@ -515,6 +620,48 @@ const browser = await chromium.launch();
   await shot(m, "home-mobile");
   const overflow = await m.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
   check(!overflow, "B23 mobile: no horizontal overflow on home");
+  // Page-level overflow guards can hide clipping, so audit every box and text run in the hero (390 px, then 320 px).
+  const heroCut = () => m.evaluate(() => {
+    const W = document.documentElement.clientWidth, out = [];
+    const name = (e) => e.tagName.toLowerCase() + (e.id ? "#" + e.id : "") + (typeof e.className === "string" && e.className.trim() ? "." + e.className.trim().split(/\s+/).join(".") : "");
+    const shown = (e) => { for (let p = e; p; p = p.parentElement) { const cs = getComputedStyle(p); if (cs.display === "none" || cs.visibility === "hidden") return false; } return true; };
+    const cutBy = (r, e) => {
+      if (r.left < -0.5 || r.right > W + 0.5) return "viewport";
+      for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) {
+        const cs = getComputedStyle(p);
+        if (cs.overflowX === "visible" && cs.overflowY === "visible") continue;
+        const pr = p.getBoundingClientRect();
+        if (r.left < pr.left - 0.5 || r.right > pr.right + 0.5 || r.top < pr.top - 0.5 || r.bottom > pr.bottom + 0.5) return name(p);
+      }
+      return "";
+    };
+    const hero = document.querySelector(".hero");
+    const walk = document.createTreeWalker(hero, NodeFilter.SHOW_TEXT);
+    for (let t = walk.nextNode(); t; t = walk.nextNode()) {
+      if (!t.textContent.trim() || !shown(t.parentElement)) continue;
+      const range = document.createRange();
+      range.selectNodeContents(t);
+      for (const r of range.getClientRects()) { const why = r.width && cutBy(r, t.parentElement); if (why) { out.push(`"${t.textContent.trim().slice(0, 24)}" cut by ${why}`); break; } }
+    }
+    for (const e of hero.querySelectorAll("*")) {
+      if (!shown(e)) continue;
+      const r = e.getBoundingClientRect();
+      if (!r.width || !r.height) continue;
+      const why = cutBy(r, e);
+      if (why) out.push(`${name(e)} cut by ${why}`);
+      if (getComputedStyle(e).overflowX !== "visible" && e.scrollWidth > e.clientWidth + 1) out.push(`${name(e)} content wider than its box`);
+    }
+    return out;
+  });
+  const cut = await heroCut();
+  await m.setViewportSize({ width: 320, height: 640 });
+  await m.waitForTimeout(200);
+  cut.push(...(await heroCut()));
+  check(cut.length === 0 && !(await m.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)), "B29 390 and 320 px: nothing in the home hero is clipped, no horizontal overflow at 320 px " + cut.slice(0, 4).join(" | "));
+  const mobileStats = [await rowsFilled(".telemetry-bar .stats", m)];
+  await m.evaluate(() => document.querySelector(".telemetry-bar .stat:last-child").remove());
+  mobileStats.push(await rowsFilled(".telemetry-bar .stats", m));
+  check(mobileStats.every((x) => x.endsWith(" ok")), "B30 320 px: two-column stats keep full rows with an odd number of stats: " + mobileStats.join(", "));
   await m.context().close();
 }
 
@@ -522,6 +669,17 @@ const browser = await chromium.launch();
 {
   const chain = makeChain();
   const sup = chain.cols[0];
+  // Trust state as rendered: profile seal, mint-panel seal, status pill, quantity stepper.
+  const trust = (pg) => pg.evaluate(() => {
+    const t = (sel) => { const e = document.querySelector(sel); return e ? e.className.replace(/^chip /, "") + ":" + e.textContent : ""; };
+    return {
+      profile: t("#cTrust .chip"), panel: t(".mint-head > .chip:not(#saleChip)"),
+      pill: document.getElementById("saleChip").hidden ? "hidden" : document.getElementById("saleChip").textContent,
+      stepper: ["qtyMinus", "qtyPlus", "qtyMax"].map((id) => document.getElementById(id).disabled ? "off" : "on").join("/"),
+      seals: document.querySelectorAll("main .chip-verified, main .chip-warn, main .chip-danger").length,
+      symbol: (document.querySelector("#cChips .symbol:not(.chip)") || {}).textContent || "",
+    };
+  });
   const page = await openPage(browser, chain);
   await page.goto(BASE + "collection.html?c=" + sup.address);
   await page.waitForFunction(() => document.getElementById("cName").textContent === "Superposed");
@@ -534,6 +692,8 @@ const browser = await chromium.launch();
   const seo = await page.evaluate(() => ({ canonical: (document.querySelector('link[rel="canonical"]') || {}).href, robots: document.querySelector('meta[name="robots"]'), desc: document.querySelector('meta[name="description"]').content }));
   check(seo.canonical === "https://starkquanta.com/collection?c=" + sup.address && !seo.robots && seo.desc.startsWith("Mint Superposed NFTs"), "S1 collection page: canonical URL + description, indexable");
   check((await text(page, "#saleChip")) === "Live" && (await text(page, "#price")) === "44 STRK", "C2 live status and price");
+  let ts = await trust(page);
+  check(ts.profile === "chip-verified:Verified" && ts.panel === "chip-verified:Verified" && ts.seals === 2 && ts.symbol === "QBIT", "C32 verified: Verified seal on the profile and the mint panel, symbol as plain text " + JSON.stringify(ts));
   check((await text(page, "#cDesc")).includes("Second line"), "C3 description from on-chain data: URI");
   check((await page.locator("#cLinks a").count()) === 3, "C4 website / X / Discord links rendered");
   check((await page.getAttribute("#cLinks a >> nth=1", "href")) === "https://x.com/superposed", "C5 X handle becomes an https link");
@@ -558,6 +718,35 @@ const browser = await chromium.launch();
   check(same(calls[0].calldata[0], sup.address) && BigInt(calls[0].calldata[1]) === 88n * STRK_UNIT && BigInt(calls[0].calldata[2]) === 0n, "C14 exact approval 88 STRK to the collection");
   check(calls[1].entry_point === "mint" && same(calls[1].contract_address, sup.address) && BigInt(calls[1].calldata[0]) === 2n, "C15 mint(2) on the collection");
   check((await text(page, "#mintStatus")).includes("#4, #5"), "C16 success shows minted token ids from the Minted event");
+
+  // R. Mint receipt with one-tap sharing
+  await page.waitForSelector("#receiptDialog[open]");
+  const rc = await page.evaluate(() => ({
+    title: document.getElementById("rcptTitle").textContent,
+    ids: document.getElementById("rcptIds").textContent,
+    lines: [...document.querySelectorAll("#receiptDialog .receipt-lines dd")].map((d) => d.textContent),
+    x: document.getElementById("rcptX").href, tg: document.getElementById("rcptTg").href,
+    rel: document.getElementById("rcptX").rel + "|" + document.getElementById("rcptTg").rel,
+    tx: document.querySelector("#receiptDialog .receipt-lines a").getAttribute("href"),
+  }));
+  const xu = new URL(rc.x), tu = new URL(rc.tg);
+  const sharedUrl = new URL(xu.searchParams.get("url"));
+  check(rc.title === "Superposed" && rc.ids === "#4, #5" && rc.lines[0] === "88 STRK" && rc.lines[1] === "83.6 STRK" && rc.lines[2] === "4.4 STRK" && /^https:\/\/voyager\.online\/tx\/0x[0-9a-f]+$/.test(rc.tx),
+    "R1 receipt: collection, token ids, paid / creator / fee split from the Minted event, tx link " + JSON.stringify(rc.lines));
+  check(xu.origin === "https://twitter.com" && xu.pathname === "/intent/tweet" && xu.searchParams.get("text").includes("Superposed #4, #5")
+    && sharedUrl.pathname.endsWith("/collection.html") && same(sharedUrl.searchParams.get("c"), sup.address) && sharedUrl.searchParams.get("t") === "4" && rc.rel.split("|").every((r) => r.includes("noopener")),
+    "R2 Share on X: tweet intent with the text and a link that opens token #4: " + xu.searchParams.get("text"));
+  check(tu.origin === "https://t.me" && tu.pathname === "/share/url" && tu.searchParams.get("url") === sharedUrl.href && tu.searchParams.get("text") === xu.searchParams.get("text"),
+    "R3 Share on Telegram: t.me/share/url with the same link and text");
+  await page.waitForFunction(() => document.querySelector("#receiptDialog .receipt-media.loaded"));
+  const [dlR] = await Promise.all([page.waitForEvent("download"), page.click("#rcptPng")]);
+  const pngR = fs.readFileSync(await dlR.path());
+  check(dlR.suggestedFilename() === "superposed-4.png" && pngR.subarray(1, 4).toString() === "PNG" && pngR.readUInt32BE(16) === 1080 && pngR.readUInt32BE(20) === 1350 && pngR.length > 20000,
+    `R4 Save image: a 1080×1350 PNG receipt card with the art (${pngR.length} bytes)`);
+  await shot(page, "collection-receipt");
+  await page.click("#rcptClose");
+  await page.waitForSelector("#receiptDialog", { state: "detached" });
+  check((await page.locator("#mintStatus .linklike").count()) === 2, "R5 receipt closes; the status line keeps 'See in gallery' and 'Receipt'");
   await page.click("#mintStatus .linklike");
   await page.waitForFunction(() => document.getElementById("galMine").classList.contains("is-active") && document.querySelectorAll("#galGrid .nft-card:not(.skeleton)").length === 3);
   const mineIds = await page.$$eval("#galGrid .nft-card .id", (x) => x.map((y) => y.textContent));
@@ -574,10 +763,14 @@ const browser = await chromium.launch();
   const p2 = await openPage(browser, chain);
   await p2.goto(BASE + "collection.html?c=" + chain.cols[1].address);
   await p2.waitForSelector("#banners .banner-warn");
-  check((await text(p2, "#banners")).includes("Unverified collection"), "C20 unverified: red warning banner");
+  check((await text(p2, "#banners")).includes("Unverified collection"), "C20 unverified: amber caution banner");
   await p2.waitForFunction(() => document.getElementById("saleChip").textContent === "Upcoming");
   check((await text(p2, "#countdown")).startsWith("Starts in"), "C21 upcoming: countdown");
   check((await p2.locator("#mintBtn").isDisabled()) && (await text(p2, "#mintBtn")) === "Not started yet", "C22 upcoming: mint disabled");
+  await p2.waitForSelector("#cTrust .chip");
+  ts = await trust(p2);
+  check(ts.profile === "chip-warn:Unverified" && ts.panel === "chip-warn:Unverified" && ts.seals === 2 && ts.pill === "Upcoming"
+    && (await p2.locator("#banners .banner-danger").count()) === 0, "C33 unverified: Unverified seal on the profile and the mint panel, caution banner is not the danger style " + JSON.stringify(ts));
   await p2.waitForFunction(() => document.getElementById("cDesc").textContent === "Cats from IPFS.");
   check(true, "C23 profile JSON loaded from IPFS");
   await p2.context().close();
@@ -589,9 +782,15 @@ const browser = await chromium.launch();
   await p3.waitForFunction(() => document.getElementById("mintBtn").textContent === "Minting disabled");
   check((await text(p3, "#banners")).includes("Removed by the platform") && (await p3.locator("#mintBtn").isDisabled()), "C24 hidden: removed banner + mint disabled");
   check((await p3.getAttribute('meta[name="robots"]', "content")) === "noindex", "S2 removed collection is noindex");
+  await p3.waitForSelector("#cTrust .chip");
+  ts = await trust(p3);
+  check(ts.profile === "chip-danger:Removed" && ts.panel === "chip-danger:Removed" && ts.pill === "hidden" && ts.stepper === "off/off/off", "C34 removed: Removed seal, no Live pill, quantity stepper disabled " + JSON.stringify(ts));
   await p3.goto(BASE + "collection.html?c=" + chain.cols[5].address);
   await p3.waitForFunction(() => document.getElementById("mintBtn").textContent === "Minting disabled");
   check((await text(p3, "#banners")).includes("official STRK"), "C25 wrong payment token: minting disabled");
+  await p3.waitForSelector("#cTrust .chip");
+  ts = await trust(p3);
+  check(ts.pill === "hidden" && ts.stepper === "off/off/off" && ts.profile === "chip-warn:Unverified", "C35 wrong payment token: no Live pill, quantity stepper disabled " + JSON.stringify(ts));
   await p3.goto(BASE + "collection.html?c=" + NOT_A_COLLECTION);
   await p3.waitForSelector("#banners .banner-danger");
   check((await text(p3, "#banners")).includes("Not a collection of this launchpad") && (await p3.locator("#mint").isHidden()), "C26 unknown address: refused, no mint panel");
@@ -1033,6 +1232,221 @@ const browser = await chromium.launch();
   await p2.context().close();
 }
 
+// V. Contract v2 trust pack: two registries, trust rows, reserve, locked reveal, price lock
+function makeV2Chain() {
+  const chain = makeChain();
+  const q = chain.add({
+    factory: FACTORY_V2, name: "Quantum Trust", symbol: "QT", creator: ACCOUNT, owner: ACCOUNT, treasury: ACCOUNT, royaltyReceiver: ACCOUNT,
+    verified: true, price: 10n * STRK_UNIT, supply: 100n, minted: 5n, reserve: 10, reserveMinted: 2, feeBps: 400,
+    commit: sha256n(`ipfs://${CID.rar}/`),
+  });
+  for (const [id, o] of [[1, ACCOUNT], [2, ACCOUNT], [3, OTHER], [4, OTHER], [5, OTHER]]) q.owners.set(id, o);
+  return { chain, q };
+}
+const walletBack = (page) => page.waitForFunction(() => document.getElementById("walletBtn").textContent.includes("…"));
+{
+  const { chain, q } = makeV2Chain();
+  const page = await openPage(browser, chain, { v2: FACTORY_V2 });
+  await page.goto(BASE + "index.html");
+  await page.waitForSelector("#grid .c-card:not(.skeleton)");
+  await page.waitForTimeout(300);
+  const names = await page.$$eval("#grid .c-card h3", (n) => n.map((x) => x.textContent));
+  check(names[0] === "Quantum Trust" && names.includes("Superposed") && names.length === 5 && (await text(page, "#statCount")) === "7" && (await text(page, "#statFee")) === "4%",
+    "V1 home lists the v2 registry first, then every v1 collection; stats count both, fee from v2: " + names.join(", "));
+
+  await page.goto(BASE + "collection.html?c=" + q.address);
+  await page.waitForFunction(() => document.getElementById("cName").textContent === "Quantum Trust");
+  await page.waitForFunction(() => document.getElementById("detailsList").textContent.includes("Creator reserve"));
+  const det = await page.$$eval("#detailsList dt", (dts) => Object.fromEntries(dts.map((dt) => [dt.textContent, dt.nextElementSibling.textContent])));
+  check(det["Reveal"].startsWith("Locked at launch") && det["Creator reserve"].startsWith("2 of 10 used") && det["Price lock"].startsWith("Active") && det["Auto-freeze"].includes("7 days after the reveal"),
+    "V2 v2 collection page shows the trust pack: locked reveal, reserve 2 of 10, price lock, auto-freeze " + JSON.stringify([det["Reveal"], det["Creator reserve"]]));
+  check((await text(page, "#rulePaid")).includes("10 NFTs, 2 used"), "V3 'Before you mint' states the declared reserve instead of 'no free mint'");
+  await page.locator("#details").screenshot({ path: path.join(SHOTS, "collection-v2-trust.png") });
+
+  await connectWallet(page);
+  await page.goto(BASE + "collection.html?c=" + chain.cols[0].address);
+  await page.waitForFunction(() => document.getElementById("mintBtn").textContent === "Mint 1");
+  check((await page.locator("#detailsList dt", { hasText: "Creator reserve" }).count()) === 0, "V4 a v1 collection stays listed and mintable next to v2 (no trust rows for v1)");
+
+  await page.goto(BASE + "manage.html?c=" + q.address);
+  await walletBack(page);
+  await page.waitForFunction(() => document.getElementById("mName").textContent === "Quantum Trust" && !document.getElementById("reserveBox").hidden);
+  check((await page.locator("#firstMintBox").isHidden()) && (await text(page, "#reserveLeft")).includes("8 of 10 left") && (await text(page, "#overview")).includes("Locked at launch"),
+    "V5 creator panel (v2): the paid first mint is replaced by the creator reserve (8 of 10 left), trust rows in the overview");
+  const before = chain.invokes.length;
+  await page.fill("#reserveTo", OTHER);
+  await page.fill("#reserveQty", "9");
+  await page.click("#reserveBtn");
+  check((await text(page, "#saleStatus")).includes("Only 8 left") && chain.invokes.length === before, "V6 reserve: asking for more than is left is refused before signing");
+  await page.fill("#reserveQty", "3");
+  await page.click("#reserveBtn");
+  await page.waitForSelector("dialog.dialog[open] >> text=Mint from the creator reserve?");
+  await page.click("dialog.dialog[open] .btn-primary");
+  await page.waitForFunction(() => document.getElementById("reserveLeft").textContent.includes("5 of 10 left"));
+  const rcall = chain.invokes.at(-1)[0];
+  check(rcall.entry_point === "reserve_mint" && same(rcall.contract_address, q.address) && same(rcall.calldata[0], OTHER) && BigInt(rcall.calldata[1]) === 3n && q.owners.get(8) === OTHER && q.reserveMinted === 5,
+    "V7 reserve_mint(to, 3) signed; the public reserve counter moves to 5 of 10");
+
+  const b2 = chain.invokes.length;
+  await page.fill("#priceInput", "20");
+  await page.click("#priceBtn");
+  check((await text(page, "#priceStatus")).includes("can only go down") && chain.invokes.length === b2, "V8 price lock: a higher price is refused before signing once public minting started");
+  await page.fill("#priceInput", "8");
+  await page.click("#priceBtn");
+  await page.waitForSelector("dialog.dialog[open] >> text=Change the price?");
+  await page.click("dialog.dialog[open] .btn-primary");
+  await page.waitForFunction(() => document.getElementById("priceStatus").className.includes("ok"));
+  check(q.price === 8n * STRK_UNIT, "V9 lowering the price still works");
+
+  const b3 = chain.invokes.length;
+  await page.fill("#revealInput", `ipfs://${CID.meta}/`);
+  await page.click("#revealBtn");
+  await page.waitForFunction(() => document.getElementById("metaStatus").textContent.includes("does not match"));
+  check(chain.invokes.length === b3, "V10 locked reveal: a different folder is refused before signing (local sha256 check)");
+  await page.fill("#revealInput", `ipfs://${CID.rar}/`);
+  await page.click("#revealBtn");
+  await page.waitForSelector("dialog.dialog[open] >> text=Matches the folder committed at launch");
+  await page.click("dialog.dialog[open] .btn-primary");
+  await page.waitForFunction(() => document.getElementById("metaState").textContent.includes("freezes automatically"));
+  check(q.revealed && q.baseUri === `ipfs://${CID.rar}/` && q.revealedAt === NOW, "V11 the committed folder reveals; the auto-freeze date is shown");
+
+  await page.goto(BASE + "create.html");
+  await walletBack(page);
+  await page.waitForSelector("#reserveField:not([hidden])");
+  check((await text(page, "#ack2Text")).includes("reserve declared here") && !(await page.locator("#lockBox").isHidden()), "V12 launch form on v2: reserve field, lock-the-reveal field, rules mention the reserve");
+  await page.fill("#fName", "Locked Owls");
+  await page.fill("#fSymbol", "owl");
+  await page.fill("#fImage", "ipfs://" + CID.img);
+  await page.fill("#fPrice", "5");
+  await page.fill("#fSupply", "50");
+  await page.fill("#fLimit", "2");
+  await page.fill("#fReserve", "6");
+  check((await text(page, "#eReserve")).includes("Max 10% of supply (5"), "V13 a reserve above 10% of supply is refused");
+  await page.fill("#fReserve", "5");
+  await page.fill("#fLockBase", `ipfs://${CID.rar}`);
+  check((await text(page, "#eLockBase")).includes("/"), "V14 the locked folder must end with /");
+  await page.fill("#fLockBase", `ipfs://${CID.rar}/`);
+  await page.check("#ack1");
+  await page.check("#ack2");
+  await page.click("#createBtn");
+  await page.waitForSelector("dialog.dialog[open] >> text=Launch this collection?");
+  const dlgV = await text(page, "dialog.dialog[open]");
+  check(dlgV.includes("5 free NFTs for you") && dlgV.includes("Locked to ipfs://"), "V15 confirmation lists the reserve and the locked reveal");
+  await page.click("dialog.dialog[open] .btn-primary");
+  await page.waitForSelector("#successPanel:not([hidden])");
+  const cc = chain.invokes.at(-1)[0];
+  const cdv = cc.calldata;
+  const sv = []; let kv = 0;
+  for (let j = 0; j < 5; j++) { const [v, n] = readBA(cdv, kv); sv.push(v); kv = n; }
+  const expectedV2 = factoryV2CD.compile("create_collection", {
+    params: {
+      name: sv[0], symbol: sv[1], contract_uri: sv[2], unrevealed_uri: sv[3], base_uri: "",
+      max_supply: cairo.uint256(50), mint_price: cairo.uint256(5n * STRK_UNIT), max_per_wallet: 2, mint_start: 0, royalty_bps: 500, treasury: "0x0",
+      reveal_commitment: cairo.uint256(sha256n(`ipfs://${CID.rar}/`)), creator_reserve: 5,
+    },
+  });
+  check(same(cc.contract_address, FACTORY_V2) && sv[0] === "Locked Owls" && expectedV2.length === cdv.length && expectedV2.every((v, i) => BigInt(v) === BigInt(cdv[i])),
+    "V16 create_collection goes to the v2 factory; calldata identical to starknet.js with the v2 ABI (commitment = sha256 of the folder, reserve 5)");
+  const owl = chain.cols.at(-1);
+  check(owl.factory === FACTORY_V2 && owl.reserve === 5 && owl.commit === sha256n(`ipfs://${CID.rar}/`) && same(await text(page, "#newAddress"), owl.address), "V17 success panel shows the new v2 collection");
+  check((await page.evaluate((a) => localStorage.getItem("lp_lock_" + a), owl.address)) === `ipfs://${CID.rar}/`, "V18 the locked folder is remembered on this device for the reveal");
+  check(page.errors.length === 0, "V19 no console errors on the v2 pages " + page.errors.join(" | "));
+  await page.context().close();
+
+  const admin = await openPage(browser, chain, { v2: FACTORY_V2, account: PLATFORM_OWNER });
+  await admin.goto(BASE + "platform.html");
+  await admin.waitForSelector("#factoryPick:not([hidden])");
+  await admin.waitForFunction(() => document.querySelectorAll("#rows tr").length === 2);
+  const opts = await admin.$$eval("#factorySelect option", (o) => o.map((x) => x.textContent));
+  await admin.selectOption("#factorySelect", FACTORY);
+  await admin.waitForFunction(() => document.querySelectorAll("#rows tr").length === 6);
+  check(opts.length === 2 && opts[0].startsWith("v2") && opts[1].startsWith("v1") && (await text(admin, "#overview")).includes(FACTORY) && admin.errors.length === 0,
+    "V20 platform admin: a factory picker switches between the v2 registry (2 collections) and the legacy v1 one (6)");
+  await admin.context().close();
+}
+
+// N. My NFTs: every NFT of a wallet across both registries
+{
+  const { chain } = makeV2Chain();
+  const soc = chain.cols[3]; // Sold Out Club, 50 minted
+  for (let id = 1; id <= 50; id++) soc.owners.set(id, id === 7 || id === 42 ? ACCOUNT : OTHER);
+  chain.cols[2].owners.set(1, ACCOUNT); chain.cols[2].minted = 1n; // removed collection: never shown
+  chain.cols[5].owners.set(1, ACCOUNT); chain.cols[5].minted = 1n; // foreign payment token: never shown
+  const page = await openPage(browser, chain, { v2: FACTORY_V2 });
+  await page.goto(BASE + "mynfts.html");
+  check((await text(page, "#myMsg")).includes("Connect your wallet") && (await page.locator("#myGroups .btn-primary").count()) === 1 && (await page.getAttribute(".topnav a[aria-current]", "href")) === "mynfts.html",
+    "N1 My NFTs in the top navigation; not connected: asks to connect or paste an address");
+  await connectWallet(page);
+  await page.waitForFunction(() => document.querySelectorAll("#myGroups .my-group").length === 3 && document.getElementById("myProgress").hidden);
+  const groups = await page.$$eval("#myGroups .my-group", (gs) => gs.map((g) => g.querySelector("b").textContent + ":" + [...g.querySelectorAll(".nft-card")].map((c) => c.dataset.id).join("/")));
+  check(groups.join(" | ") === "Quantum Trust:2/1 | Sold Out Club:42/7 | Superposed:2" && (await text(page, "#myCount")) === "5" && (await text(page, "#myCols")) === "3" && (await text(page, "#myWalletLabel")) === "Your wallet",
+    "N2 connected wallet: NFTs from the v2 and v1 registries, newest first; removed and foreign-token collections skipped: " + groups.join(" | "));
+  const card42 = page.locator(`#myGroups .my-group[data-c="${soc.address}"] .nft-card[data-id="42"]`);
+  check((await card42.getAttribute("href")) === `collection.html?c=${soc.address}&t=42`, "N3 each card opens the token on its collection page");
+  await page.waitForFunction(() => document.querySelector("#myGroups .nft-card .media.loaded"));
+  check(true, "N4 token art loads lazily from the token metadata");
+  const shareX = new URL(await page.getAttribute("#myShareX", "href"));
+  check(same(new URL(shareX.searchParams.get("url")).searchParams.get("a"), ACCOUNT) && shareX.searchParams.get("text").includes("5 NFTs from 3 collections"), "N5 portfolio share (?a=wallet) to X / Telegram");
+  await shot(page, "mynfts");
+  await page.goto(BASE + "mynfts.html?a=" + OTHER);
+  await page.waitForFunction(() => document.getElementById("myCols").textContent === "3" && document.getElementById("myProgress").hidden);
+  check((await text(page, "#myCount")) === "53" && (await text(page, "#myWalletLabel")) === "Wallet" && same(await page.inputValue("#lookupAddr"), OTHER), "N6 ?a=<address> shows any wallet read-only (53 NFTs)");
+  await page.goto(BASE + "mynfts.html?a=" + NOT_A_COLLECTION);
+  await page.waitForFunction(() => !document.getElementById("myMsg").hidden && document.getElementById("myMsg").textContent.includes("does not hold"));
+  check((await text(page, "#myCount")) === "0", "N7 a wallet without NFTs gets a clear empty state");
+  check(page.errors.length === 0, "N8 no console errors on My NFTs " + page.errors.join(" | "));
+  await page.context().close();
+  const pm = await openPage(browser, chain, { v2: FACTORY_V2, mobile: true });
+  await pm.goto(BASE + "mynfts.html?a=" + ACCOUNT);
+  await pm.waitForFunction(() => document.getElementById("myCols").textContent === "3" && document.getElementById("myProgress").hidden);
+  const ov = await pm.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  check(ov <= 0, `N9 mobile: My NFTs fits the screen (overflow ${ov}px)`);
+  await pm.screenshot({ path: path.join(SHOTS, "mynfts-mobile.png") });
+  await pm.context().close();
+}
+
+// Q. Rarity viewer (revealed collections)
+{
+  const chain = makeChain();
+  const rb = chain.add({ name: "Rare Birds", symbol: "BIRD", verified: true, supply: 8n, minted: 5n, revealed: true, baseUri: `ipfs://${CID.rar}/` });
+  for (let id = 1; id <= 5; id++) rb.owners.set(id, id === 3 ? ACCOUNT : OTHER);
+  const page = await openPage(browser, chain);
+  await page.goto(BASE + "collection.html?c=" + rb.address);
+  await page.waitForSelector("#rarity:not([hidden])");
+  check((await text(page, "#rarBtn")) === "Compute rarity (8 NFTs)" && (await page.locator("#rarBody").isHidden()), "Q1 revealed collection: rarity on demand over the whole supply (8), nothing fetched before the click");
+  await page.click("#rarBtn");
+  await page.waitForSelector("#rarBody:not([hidden])");
+  const grid = () => page.$$eval("#rarGrid .rar-card", (c) => c.map((x) => x.dataset.id + ":" + x.querySelector(".rar-rank").textContent));
+  check((await grid()).join() === "3:Rank 1,7:Rank 2,4:Rank 3,8:Rank 3,1:Rank 5,5:Rank 5,2:Rank 7,6:Rank 7", "Q2 ranked by summed trait rarity (missing trait = None, ties share a rank): " + (await grid()).join());
+  const vals = await page.$$eval("#rarTraits .rar-val", (b) => b.map((x) => x.textContent));
+  check(vals.includes("Exotic12.5%") && vals.includes("None12.5%") && vals.includes("Bright25.0%") && vals.includes("Down50.0%"), "Q3 trait panel with value frequencies: " + vals.join(" | "));
+  await page.click("#rarTraits .rar-val:has-text('Bright')");
+  check((await grid()).join() === "4:Rank 3,8:Rank 3" && (await text(page, "#rarInfo")).includes("2 match"), "Q4 filter by trait: Glow = Bright → #4, #8");
+  await page.click("#rarClear");
+  await page.check("#rarMintedOnly");
+  check((await grid()).map((x) => x.split(":")[0]).join() === "3,4,1,5,2", "Q5 'Minted only' hides unminted tokens");
+  await page.selectOption("#rarSort", "id");
+  check((await grid()).map((x) => x.split(":")[0]).join() === "1,2,3,4,5", "Q6 sort by token #");
+  await page.click('#rarGrid .rar-card[data-id="3"]');
+  await page.waitForSelector("#tokenDialog[open]");
+  await page.waitForFunction(() => document.getElementById("tdAttrs").textContent.includes("Rarity rank"));
+  const attrs = await text(page, "#tdAttrs");
+  check(attrs.includes("#1 of 8") && attrs.includes("Exotic · 12.5%"), "Q7 token dialog shows the rank and each trait's frequency");
+  await page.click("#tdClose");
+  await page.uncheck("#rarMintedOnly");
+  await page.selectOption("#rarSort", "rare");
+  await page.locator("#rarity").screenshot({ path: path.join(SHOTS, "collection-rarity.png") });
+  await page.click('#rarGrid .rar-card[data-id="7"]');
+  await page.waitForFunction(() => document.getElementById("tdName").textContent === "Rare Bird #7");
+  check((await text(page, "#tdOwner")) === "Not minted yet" && (await page.locator('#rarGrid .rar-card[data-id="7"] .rar-tag').count()) === 1, "Q8 unminted tokens open from base URI + id and are marked Unminted");
+  await page.goto(BASE + `collection.html?c=${rb.address}&t=3`);
+  await page.waitForSelector("#tokenDialog[open]");
+  await page.waitForFunction(() => document.getElementById("tdName").textContent === "Rare Bird #3");
+  check(true, "Q9 ?t=3 (the receipt's share link) opens token #3");
+  check(page.errors.length === 0, "Q10 no console errors with the rarity viewer " + page.errors.join(" | "));
+  await page.context().close();
+}
+
 // G. RPC outage
 {
   const chain = makeChain();
@@ -1298,6 +1712,35 @@ const browser = await chromium.launch();
   await pm.screenshot({ path: path.join(SHOTS, "tools-generative-mobile.png"), fullPage: true });
   check(overflow <= 0 && (await pm.locator("#genOutput").isVisible()) && pm.errors.length === 0, `L23 mobile: Generative tab fits the screen (overflow ${overflow}px), no errors`);
   await pm.context().close();
+
+  // K. 60-second launch: one click from a layers folder to a pre-filled launch form
+  {
+    const pq = await openPage(browser, chain);
+    const qPins = [];
+    await pq.route("https://api.pinata.cloud/pinning/pinFileToIPFS", async (route) => {
+      qPins.push(route.request().headers()["authorization"]);
+      await route.fulfill({ contentType: "application/json", body: JSON.stringify({ IpfsHash: qPins.length === 1 ? IMG_CID : META_CID }) });
+    });
+    await pq.goto(BASE + "tools.html#gen");
+    await pq.waitForSelector("#panelGen:not([hidden])");
+    await loadLayers(pq, layersDir);
+    await pq.click("#genQuickBtn");
+    check((await text(pq, "#genQuickStatus")).includes("Pinata JWT") && qPins.length === 0 && !(await pq.locator("#genQuickJwtBox").isHidden()) && (await pq.locator("#genOutput").isHidden()),
+      "K1 60-second launch asks for the Pinata key first: nothing generated or sent");
+    await pq.fill("#genQuickJwt", "eyJ.quick.jwt");
+    await Promise.all([pq.waitForURL(/create\.html/, { timeout: 60000 }), pq.click("#genQuickBtn")]);
+    const qu = new URL(pq.url());
+    check(qPins.length === 2 && qPins.every((a) => a === "Bearer eyJ.quick.jwt") && qu.searchParams.get("quick") === "1" && qu.searchParams.get("symbol") === "TC"
+      && qu.searchParams.get("base") === `ipfs://${META_CID}/` && qu.searchParams.get("supply") === "8" && qu.searchParams.get("name") === "Test Cats",
+      "K2 one click: generate → pin images → pin metadata → launch form " + qu.search);
+    await pq.waitForSelector("#banners .banner");
+    await pq.waitForFunction(() => document.activeElement && document.activeElement.id === "fPrice", null, { timeout: 5000 }).catch(() => {});
+    check((await text(pq, "#banners")).includes("ready to launch") && (await pq.inputValue("#fSymbol")) === "TC" && (await pq.inputValue("#fBaseUri")) === `ipfs://${META_CID}/`
+      && (await pq.isChecked('input[name="mode"][value="revealed"]')) && (await pq.evaluate(() => document.activeElement.id)) === "fPrice",
+      "K3 the launch form arrives pre-filled (name, symbol, supply, cover, metadata) with the price field focused");
+    check(pq.errors.length === 0, "K4 no console errors in the 60-second launch " + pq.errors.join(" | "));
+    await pq.context().close();
+  }
   fs.rmSync(GROOT, { recursive: true, force: true });
 }
 
@@ -1374,6 +1817,25 @@ const browser = await chromium.launch();
   const violations = await page.evaluate(() => window.__cspViolations);
   check(!violations.length && !page.errors.length, `W2 Cartridge lazy-load + x.cartridge.gg iframe mounts with zero CSP/console errors ${violations.join(",")};${page.errors.join(",")}`);
   await page.context().close();
+}
+
+// P. Content pages: guide and 404 (screenshots for design review)
+{
+  const chain = makeChain();
+  const errs = [], wide = [];
+  for (const mobile of [false, true]) {
+    for (const pg of ["guide", "404"]) {
+      const page = await openPage(browser, chain, { mobile });
+      await page.goto(BASE + pg + ".html");
+      await page.waitForSelector("h1");
+      await page.waitForTimeout(300);
+      await shot(page, pg + (mobile ? "-mobile" : "-desktop"));
+      errs.push(...page.errors);
+      if (await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)) wide.push(pg + (mobile ? " mobile" : " desktop"));
+      await page.context().close();
+    }
+  }
+  check(!errs.length && !wide.length, "P1 guide and 404 render with no console errors and no horizontal overflow (desktop and mobile) " + [...errs, ...wide].join(" | "));
 }
 
 await browser.close();

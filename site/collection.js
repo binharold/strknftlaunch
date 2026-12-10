@@ -23,6 +23,7 @@
     busy: "",
     rpcDown: false,
     walletFor: "",   // account whose minted_by / balance are loaded
+    trust: null,     // v2 trust pack (trust_info), null for v1 collections
   };
 
   // ------------------------------------------------------------------
@@ -70,8 +71,9 @@
     $("cName").textContent = st.name || "Untitled collection";
     document.title = `${st.name || "Collection"} — ${LP.platformName}`;
     if (!st.entry.hidden) seoIndexable(st.name);
-    const chips = [LP.trustChip(st.entry)];
-    if (st.symbol) chips.push(LP.chip(st.symbol));
+    $("cTrust").replaceChildren(LP.trustChip(st.entry));
+    const chips = [];
+    if (st.symbol) chips.push(el("span", { className: "symbol", text: st.symbol }));
     chips.push(el("span", { className: "small muted" }, "by ",
       el("a", { className: "mono", href: LP.explorerContract(st.entry.creator), target: "_blank", rel: "noopener noreferrer", text: LP.short(st.entry.creator) })));
     $("cChips").replaceChildren(...chips);
@@ -124,6 +126,7 @@
       ["Mint start", i.mintStart ? LP.fmtDate(i.mintStart) : "At launch"],
       ["Metadata", metaState],
       ["Launched", LP.fmtDate(st.entry.createdAt)],
+      ...LP.trustRows(st.trust, i),
     ];
     $("detailsList").replaceChildren(...rows.flatMap(([k, v]) => [el("dt", { text: k }), el("dd", null, v)]));
   }
@@ -137,6 +140,14 @@
       if (!d) throw new Error("read failed");
       const first = !st.info;
       Object.assign(st, { info: d.info, name: d.name, symbol: d.symbol });
+      if (LP.isV2(d.info)) {
+        st.trust = (await LP.loadTrust(address)) || st.trust;
+        if (st.trust && $("rulePaid")) {
+          const r = st.trust.reserve;
+          $("rulePaid").replaceChildren(el("b", { text: "Paid public mint" }),
+            `Everyone pays the same price. The creator's wallets can only mint the reserve declared at launch: ${r ? `${r} NFT${r === 1 ? "" : "s"}, ${st.trust.reserveMinted} used so far` : "none"}.`);
+        }
+      }
       if (d.contractUri !== st.contractUri) {
         st.contractUri = d.contractUri;
         LP.fetchJson(d.contractUri).then((j) => { st.meta = LP.parseCollectionMeta(j); renderMeta(); });
@@ -170,6 +181,7 @@
     }
     render();
     syncGallery();
+    syncRarity();
   }
 
   // ------------------------------------------------------------------
@@ -196,6 +208,7 @@
     const chip = $("saleChip");
     chip.className = "chip chip-" + status;
     chip.textContent = LP.STATUS_LABEL[status];
+    chip.hidden = !!st.blocked;
 
     if (i) {
       $("price").textContent = LP.fmtToken(i.price);
@@ -209,9 +222,9 @@
     if (st.qty > mq && mq > 0) st.qty = mq;
     if (st.qty < 1) st.qty = 1;
     $("qty").textContent = String(st.qty);
-    $("qtyMinus").disabled = st.qty <= 1 || !!st.busy;
-    $("qtyPlus").disabled = st.qty >= mq || !!st.busy;
-    if ($("qtyMax")) $("qtyMax").disabled = st.qty >= mq || mq <= 1 || !!st.busy;
+    $("qtyMinus").disabled = st.qty <= 1 || !!st.busy || !!st.blocked;
+    $("qtyPlus").disabled = st.qty >= mq || !!st.busy || !!st.blocked;
+    if ($("qtyMax")) $("qtyMax").disabled = st.qty >= mq || mq <= 1 || !!st.busy || !!st.blocked;
 
     if (i) {
       const total = i.price * BigInt(st.qty);
@@ -327,6 +340,7 @@
       LP.setStatus(s, "Confirmation is slow, check the explorer: ", "err", LP.explorerTx(hash), LP.short(hash));
     } else if (receipt.execution_status === "SUCCEEDED") {
       const ids = mintedIds(receipt);
+      const paid = mintedPayment(receipt);
       LP.setStatus(s, "Minted! " + (ids.length ? ids.map((n) => "#" + n).join(", ") + " · " : ""), "ok", LP.explorerTx(hash), LP.short(hash));
       const see = el("button", { type: "button", className: "linklike", text: "See in gallery" });
       see.addEventListener("click", () => {
@@ -338,7 +352,17 @@
         if (gal.mine === null) scanMine();
         $("gallery").scrollIntoView({ behavior: "smooth" });
       });
-      s.append(" · ", see);
+      const rcpt = {
+        address, name: st.name || "Collection", ids, qty,
+        total: paid ? paid.total : total,
+        fee: paid ? paid.fee : split(total).fee,
+        hash, account: LP.wallet.account, at: Date.now(),
+        images: st.meta ? st.meta.images : [],
+      };
+      const again = el("button", { type: "button", className: "linklike", text: "Receipt" });
+      again.addEventListener("click", () => { if (window.LPReceipt) window.LPReceipt.open(rcpt); });
+      s.append(" · ", see, " · ", again);
+      if (window.LPReceipt) window.LPReceipt.open(rcpt);
     } else {
       LP.setStatus(s, `Transaction failed: ${LP.friendlyRevert(receipt.revert_reason)} · `, "err", LP.explorerTx(hash), LP.short(hash));
     }
@@ -355,6 +379,22 @@
       for (let k = 0n; k < BigInt(n) && out.length < 50; k++) out.push((first + k).toString());
     }
     return out;
+  }
+
+  /** Amount paid and platform fee summed over this wallet's Minted events. */
+  function mintedPayment(receipt) {
+    let total = 0n;
+    let fee = 0n;
+    let found = false;
+    for (const ev of receipt.events || []) {
+      if (!LP.sameAddr(ev.from_address, address) || !ev.keys || !LP.sameAddr(ev.keys[0], LP.SEL.Minted)) continue;
+      if (LP.wallet.account && ev.keys[1] && !LP.sameAddr(ev.keys[1], LP.wallet.account)) continue;
+      if (!ev.data || ev.data.length < 7) continue;
+      total += LP.u256(ev.data[3], ev.data[4]);
+      fee += LP.u256(ev.data[5], ev.data[6]);
+      found = true;
+    }
+    return found ? { total, fee } : null;
   }
 
   function onMintClick() {
@@ -382,6 +422,7 @@
     scanning: false,
     gen: 0,
     currentId: 0,
+    navIds: null,
   };
 
   function getCard(id) {
@@ -541,16 +582,18 @@
   }
 
   function stepToken(delta) {
-    const ids = galleryIds();
+    const ids = gal.navIds || galleryIds();
     const pos = ids.indexOf(gal.currentId);
     if (pos === -1) return;
     const target = ids[pos + delta];
-    if (target !== undefined) openToken(target);
+    if (target !== undefined) openToken(target, gal.navIds);
   }
 
-  async function openToken(id) {
+  /** navIds: the list ← / → walk through (the rarity grid passes its own order). */
+  async function openToken(id, navIds) {
     gal.currentId = id;
-    const ids = galleryIds();
+    gal.navIds = navIds || null;
+    const ids = gal.navIds || galleryIds();
     const pos = ids.indexOf(id);
     if ($("tdPrev")) $("tdPrev").disabled = pos <= 0;
     if ($("tdNext")) $("tdNext").disabled = pos === -1 || pos >= ids.length - 1;
@@ -566,7 +609,8 @@
     img.closest(".media").classList.remove("loaded", "broken");
     const owner = gal.owners.get(id);
     const ownerEl = $("tdOwner");
-    ownerEl.textContent = owner ? (LP.wallet.account && LP.sameAddr(owner, LP.wallet.account) ? `You · ${LP.short(owner)}` : owner) : "—";
+    const unminted = st.info && BigInt(id) > st.info.minted;
+    ownerEl.textContent = owner ? (LP.wallet.account && LP.sameAddr(owner, LP.wallet.account) ? `You · ${LP.short(owner)}` : owner) : unminted ? "Not minted yet" : "—";
     if (owner) ownerEl.href = LP.explorerContract(owner); else ownerEl.removeAttribute("href");
     const tpl = typeof LP.C.tokenUrlTemplate === "string" ? LP.C.tokenUrlTemplate : "";
     const market = tpl ? LP.safeUrl(tpl.replace("{contract}", address).replace("{id}", String(id))) : "";
@@ -589,7 +633,14 @@
     $("tdDesc").textContent = m.description;
     img.alt = m.name || "";
     LP.setImage(img, m.images);
-    $("tdAttrs").replaceChildren(...m.attrs.map(([k, v]) => el("div", null, el("dt", { text: k }), el("dd", { text: v }))));
+    const tok = rar.tokens.get(id);
+    const attrRows = m.attrs.map(([k, v]) => {
+      const counts = rar.traits.get(k);
+      const pct = tok && counts && counts.has(v) ? ` · ${fmtPct(counts.get(v))}` : "";
+      return el("div", null, el("dt", { text: k }), el("dd", { text: v + pct }));
+    });
+    if (tok) attrRows.unshift(el("div", { className: "attr-rank" }, el("dt", { text: "Rarity rank" }), el("dd", { text: `#${tok.rank} of ${rar.tokens.size.toLocaleString("en-US")}` })));
+    $("tdAttrs").replaceChildren(...attrRows);
   }
 
   function initGallery() {
@@ -619,6 +670,220 @@
     });
     d.addEventListener("click", (e) => { if (e.target === d) d.close(); });
     renderGallery();
+  }
+
+  // ------------------------------------------------------------------
+  // Rarity: trait frequencies and rank, computed in the browser from the
+  // revealed metadata folder (base URI + id). Only on demand: one JSON per token.
+  // Score per token = sum over trait types of N / count(its value); a missing
+  // trait counts as the value "None". Equal scores share a rank.
+  // ------------------------------------------------------------------
+  const RAR_MAX = 10000;
+  const RAR_PAGE = 48;
+  const rar = {
+    state: "idle",       // idle | loading | done
+    tokens: new Map(),   // id -> { traits: Map<type, value>, name, images, score, rank }
+    traits: new Map(),   // type -> Map<value, count>
+    filters: new Map(),  // type -> Set<value>
+    cards: new Map(),
+    sort: "rare",
+    mintedOnly: false,
+    shown: RAR_PAGE,
+    total: 0,
+    failed: 0,
+    gen: 0,
+  };
+
+  const fmtPct = (count) => {
+    const p = rar.tokens.size ? (count * 100) / rar.tokens.size : 0;
+    return (p < 1 ? p.toFixed(2) : p.toFixed(1)) + "%";
+  };
+
+  /** How many tokens the ranking covers: the whole collection up to 10,000. */
+  function rarScope() {
+    const i = st.info;
+    if (!i || !i.revealed) return 0;
+    const supply = Number(i.supply);
+    return supply <= RAR_MAX ? supply : Math.min(Number(i.minted), RAR_MAX);
+  }
+
+  function syncRarity() {
+    const n = rarScope();
+    $("rarity").hidden = !n;
+    if (n && rar.state === "idle") $("rarBtn").textContent = `Compute rarity (${n.toLocaleString("en-US")} NFTs)`;
+  }
+
+  const valueOf = (tok, type) => (tok.traits.has(type) ? tok.traits.get(type) : "None");
+
+  function rankTokens(metas) {
+    const tokens = new Map();
+    const traits = new Map();
+    metas.forEach((j, id) => {
+      const m = j ? LP.parseTokenMeta(j) : null;
+      if (!m) return;
+      const t = new Map();
+      for (const [k, v] of m.attrs) if (k && !t.has(k)) t.set(k, v === "" ? "None" : v);
+      tokens.set(id, { traits: t, name: m.name, images: m.images, score: 0, rank: 0 });
+      for (const k of t.keys()) if (!traits.has(k)) traits.set(k, new Map());
+    });
+    for (const tok of tokens.values()) {
+      for (const [k, counts] of traits) { const v = valueOf(tok, k); counts.set(v, (counts.get(v) || 0) + 1); }
+    }
+    const n = tokens.size;
+    for (const tok of tokens.values()) {
+      let s = 0;
+      for (const [k, counts] of traits) s += n / counts.get(valueOf(tok, k));
+      tok.score = s;
+    }
+    const order = [...tokens.entries()].sort((a, b) => b[1].score - a[1].score || a[0] - b[0]);
+    order.forEach(([, tok], k) => {
+      const prev = k > 0 ? order[k - 1][1] : null;
+      tok.rank = prev && Math.abs(prev.score - tok.score) < 1e-9 ? prev.rank : k + 1;
+    });
+    return { tokens, traits };
+  }
+
+  async function computeRarity() {
+    if (rar.state === "loading" || !rarScope()) return;
+    const gen = ++rar.gen;
+    rar.state = "loading";
+    const btn = $("rarBtn");
+    btn.disabled = true;
+    btn.classList.add("busy");
+    const fill = $("rarFill");
+    const bar = $("rarProgress");
+    const setPct = (p) => { fill.style.width = p + "%"; bar.setAttribute("aria-valuenow", String(Math.round(p))); };
+    const stop = (text, kind) => {
+      rar.state = "idle";
+      btn.disabled = false;
+      btn.classList.remove("busy");
+      bar.hidden = true;
+      LP.setStatus($("rarStatus"), text, kind);
+    };
+    let base = "";
+    try { base = LP.decodeByteArray(await LP.call(address, LP.SEL.base_uri)) || ""; } catch (_) {}
+    if (gen !== rar.gen) return;
+    if (!base) { stop("The metadata folder could not be read. Try again shortly.", "err"); return; }
+    const n = rarScope();
+    const metas = new Map();
+    let next = 1;
+    let done = 0;
+    let ok = 0;
+    bar.hidden = false;
+    setPct(1);
+    LP.setStatus($("rarStatus"), `Reading metadata… 0 / ${n.toLocaleString("en-US")}`);
+    const worker = async () => {
+      while (next <= n && gen === rar.gen) {
+        // A folder that serves nothing: stop instead of waiting on every token.
+        if (done >= 24 && ok === 0) return;
+        const id = next++;
+        const j = await LP.fetchJson(base + id);
+        if (gen !== rar.gen) return;
+        metas.set(id, j);
+        done++;
+        if (j) ok++;
+        if (done % 10 === 0 || done === n) {
+          setPct((done * 100) / n);
+          LP.setStatus($("rarStatus"), `Reading metadata… ${done.toLocaleString("en-US")} / ${n.toLocaleString("en-US")}`);
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(8, n) }, worker));
+    if (gen !== rar.gen) return;
+    if (!ok) { stop("The metadata of this collection could not be loaded from IPFS. Try again shortly.", "err"); return; }
+    const { tokens, traits } = rankTokens(metas);
+    Object.assign(rar, { tokens, traits, total: n, failed: n - tokens.size, state: "done", shown: RAR_PAGE });
+    // Revealed token_uri is base + id: lets the token dialog open unminted tokens too.
+    for (const id of tokens.keys()) if (!gal.uris.has(id)) gal.uris.set(id, base + id);
+    rar.filters.clear();
+    rar.cards.clear();
+    btn.hidden = true;
+    bar.hidden = true;
+    LP.setStatus($("rarStatus"), traits.size ? "" : "This collection's metadata has no traits, so every NFT is equally rare.");
+    $("rarBody").hidden = !traits.size;
+    renderTraits();
+    renderRarity();
+  }
+
+  function rarIds() {
+    let ids = [...rar.tokens.keys()];
+    if (rar.mintedOnly && st.info) ids = ids.filter((id) => BigInt(id) <= st.info.minted);
+    for (const [type, set] of rar.filters) {
+      if (set.size) ids = ids.filter((id) => set.has(valueOf(rar.tokens.get(id), type)));
+    }
+    const rank = (id) => rar.tokens.get(id).rank;
+    if (rar.sort === "rare") ids.sort((a, b) => rank(a) - rank(b) || a - b);
+    else if (rar.sort === "common") ids.sort((a, b) => rank(b) - rank(a) || a - b);
+    else ids.sort((a, b) => a - b);
+    return ids;
+  }
+
+  function rarCard(id) {
+    let node = rar.cards.get(id);
+    if (node) return node;
+    const tok = rar.tokens.get(id);
+    const img = el("img", { alt: tok.name || "#" + id, loading: "lazy", decoding: "async" });
+    const media = el("div", { className: "media" }, img);
+    media.dataset.mono = "#" + id;
+    const minted = st.info && BigInt(id) <= st.info.minted;
+    node = el("button", { type: "button", className: "nft-card rar-card", dataset: { id: String(id) } },
+      media,
+      el("div", { className: "nft-info" }, el("span", { className: "id", text: "#" + id }), el("span", { className: "rar-rank", text: "Rank " + tok.rank })),
+      minted ? null : el("span", { className: "rar-tag", text: "Unminted" }));
+    node.addEventListener("click", () => openToken(id, rarIds()));
+    if (tok.images.length) LP.setImage(img, tok.images.slice()); else media.classList.add("broken");
+    rar.cards.set(id, node);
+    return node;
+  }
+
+  function renderTraits() {
+    const types = [...rar.traits.keys()].sort((a, b) => a.localeCompare(b));
+    $("rarTraits").replaceChildren(...types.map((type, k) => {
+      const counts = rar.traits.get(type);
+      const values = [...counts.entries()].sort((a, b) => a[1] - b[1] || String(a[0]).localeCompare(String(b[0])));
+      const sel = rar.filters.get(type) || new Set();
+      return el("details", { className: "rar-type", open: k < 4 || sel.size > 0 },
+        el("summary", null, el("span", { text: type }), el("span", { className: "rar-n", text: String(counts.size) })),
+        el("div", { className: "rar-values" }, ...values.map(([v, c]) => {
+          const on = sel.has(v);
+          const b = el("button", { type: "button", className: "rar-val" + (on ? " is-on" : ""), "aria-pressed": String(on), title: `${c} of ${rar.tokens.size}` },
+            el("span", { className: "rar-v", text: v }), el("span", { className: "rar-pct", text: fmtPct(c) }));
+          b.addEventListener("click", () => {
+            const set = rar.filters.get(type) || new Set();
+            if (set.has(v)) set.delete(v); else set.add(v);
+            rar.filters.set(type, set);
+            rar.shown = RAR_PAGE;
+            b.classList.toggle("is-on", set.has(v));
+            b.setAttribute("aria-pressed", String(set.has(v)));
+            renderRarity();
+          });
+          return b;
+        })));
+    }));
+  }
+
+  function renderRarity() {
+    if (rar.state !== "done") return;
+    const ids = rarIds();
+    const active = [...rar.filters.values()].reduce((n, s) => n + s.size, 0);
+    const parts = [`${rar.tokens.size.toLocaleString("en-US")} ranked`];
+    if (rar.total > rar.tokens.size) parts.push(`${rar.failed.toLocaleString("en-US")} could not be loaded`);
+    if (active || rar.mintedOnly) parts.push(`${ids.length.toLocaleString("en-US")} match`);
+    $("rarInfo").textContent = parts.join(" · ");
+    $("rarClear").hidden = !active;
+    const visible = ids.slice(0, rar.shown);
+    $("rarGrid").replaceChildren(...visible.map(rarCard));
+    $("rarMsg").textContent = ids.length ? "" : "No NFT matches these traits.";
+    $("rarMsg").hidden = !!ids.length;
+    $("rarMore").hidden = ids.length <= visible.length;
+  }
+
+  function initRarity() {
+    $("rarBtn").addEventListener("click", computeRarity);
+    $("rarSort").addEventListener("change", (e) => { rar.sort = ["rare", "common", "id"].includes(e.target.value) ? e.target.value : "rare"; rar.shown = RAR_PAGE; renderRarity(); });
+    $("rarMintedOnly").addEventListener("change", (e) => { rar.mintedOnly = e.target.checked; rar.shown = RAR_PAGE; renderRarity(); });
+    $("rarMore").addEventListener("click", () => { rar.shown += RAR_PAGE; renderRarity(); });
+    $("rarClear").addEventListener("click", () => { rar.filters.clear(); rar.shown = RAR_PAGE; renderTraits(); renderRarity(); });
   }
 
   // ------------------------------------------------------------------
@@ -652,6 +917,7 @@
       banner("warn", "!", "Unverified collection",
         "Anyone can launch on this platform. This collection has not been verified: anyone can copy a name or artwork. Confirm this contract address on the creator's official channels before minting.");
     }
+    document.querySelector(".mint-head").prepend(LP.trustChip(st.entry));
 
     $("mintBtn").addEventListener("click", onMintClick);
     $("qtyMinus").addEventListener("click", () => { st.qty = Math.max(1, st.qty - 1); render(); });
@@ -659,7 +925,11 @@
     if ($("qtyMax")) $("qtyMax").addEventListener("click", () => { st.qty = Math.max(1, maxQty()); render(); });
     LP.onWallet(() => { render(); loadInfo(); });
     initGallery();
+    initRarity();
     await loadInfo();
+    // Shared links (mint receipts) open on one token: collection.html?c=…&t=7
+    const t = Number(LP.getParam("t"));
+    if (st.info && Number.isInteger(t) && t >= 1 && t <= Number(st.info.minted)) openToken(t);
     setInterval(() => { if (!document.hidden && !st.busy) loadInfo(); }, REFRESH_MS);
     setInterval(tickCountdown, 1000);
   }

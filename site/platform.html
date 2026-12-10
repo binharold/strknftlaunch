@@ -8,11 +8,13 @@
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="robots" content="noindex">
   <title>Platform admin — StarkQuanta</title>
-  <meta name="theme-color" content="#05060b">
+  <meta name="theme-color" content="#f7f6f3">
   <link rel="icon" href="favicon.ico" sizes="48x48">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
+  <link rel="preload" href="assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/newsreader-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -28,6 +30,7 @@
         <a href="index.html#explore">Explore</a>
         <a href="create.html">Launch</a>
         <a href="tools.html">Tools</a>
+        <a href="mynfts.html">My NFTs</a>
         <a href="manage.html">My collections</a>
       </nav>
       <button class="btn btn-ghost btn-sm" id="walletBtn" type="button">Connect wallet</button>
@@ -44,6 +47,10 @@
     </div>
     <div id="banners"></div>
 
+    <div class="field" id="factoryPick" hidden>
+      <label for="factorySelect">Factory</label>
+      <select id="factorySelect" class="sort-select"></select>
+    </div>
     <div class="panel"><dl class="kv" id="overview"></dl></div>
 
     <div class="manage-grid">
@@ -71,7 +78,7 @@
         <h3>New launches</h3>
         <p class="panel-sub">Emergency switch against spam. Existing collections keep working normally either way.</p>
         <div class="action">
-          <span class="label">Status: <span class="mono" id="pausedState">—</span></span>
+          <span class="label">Status: <span id="pausedState">—</span></span>
           <div class="row-wrap"><button class="btn btn-danger" id="pauseBtn" type="button">Pause new launches</button><button class="btn btn-ghost" id="resumeBtn" type="button">Allow new launches</button></div>
         </div>
         <p class="status" id="pauseStatus" role="status"></p>

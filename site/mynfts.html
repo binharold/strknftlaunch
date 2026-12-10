@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; connect-src https:; font-src 'self'; frame-src https://x.cartridge.gg; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="robots" content="noindex">
+  <title>My NFTs — StarkQuanta</title>
+  <meta name="theme-color" content="#f7f6f3">
+  <link rel="icon" href="favicon.ico" sizes="48x48">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="preload" href="assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/newsreader-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html" aria-label="Home">
+        <img class="brand-mark" src="assets/favicon.svg" width="28" height="28" alt="">
+        <span class="brand-name" data-platform-name>StarkQuanta</span>
+        <span class="net-chip" id="networkBadge">STARKNET</span>
+      </a>
+      <nav class="topnav" aria-label="Primary">
+        <a href="index.html#explore">Explore</a>
+        <a href="create.html">Launch</a>
+        <a href="tools.html">Tools</a>
+        <a href="mynfts.html" aria-current="page">My NFTs</a>
+        <a href="manage.html">My collections</a>
+      </nav>
+      <button class="btn btn-ghost btn-sm" id="walletBtn" type="button">Connect wallet</button>
+    </div>
+  </header>
+
+  <main class="section" id="main">
+    <div class="section-head page-hero">
+      <div>
+        <span class="eyebrow">Collector</span>
+        <h1>My NFTs</h1>
+        <p id="mySub">Every NFT a wallet holds across the collections of this launchpad, read straight from Starknet.</p>
+      </div>
+      <div class="row-wrap my-lookup">
+        <input id="lookupAddr" type="text" placeholder="View any wallet: 0x…" spellcheck="false" autocomplete="off" class="search" aria-label="Wallet address">
+        <button class="btn btn-ghost" id="lookupBtn" type="button">View</button>
+      </div>
+    </div>
+
+    <div class="my-summary" id="mySummary" hidden>
+      <div class="stat"><b id="myCount">0</b><span>NFTs</span></div>
+      <div class="stat"><b id="myCols">0</b><span>Collections</span></div>
+      <div class="stat"><b id="myWallet" class="mono">—</b><span id="myWalletLabel">Wallet</span></div>
+      <div class="my-share" id="myShare"></div>
+    </div>
+    <div class="progress my-progress" id="myProgress" role="progressbar" aria-label="Scanning collections" aria-valuemin="0" aria-valuemax="100" hidden><span id="myProgressFill"></span></div>
+    <p class="msg" id="myMsg" hidden></p>
+    <div id="myGroups"></div>
+  </main>
+
+  <footer>
+    <div class="footer-inner">
+      <span class="footer-brand"><img class="brand-mark" src="assets/favicon.svg" width="20" height="20" alt=""><span>© <span id="year"></span> <span data-platform-name>StarkQuanta</span> · Built on Starknet</span></span>
+      <span>Factory: <a id="factoryLink" class="mono" target="_blank" rel="noopener noreferrer">—</a></span>
+      <div class="footer-links">
+        <a href="index.html#rules">Rules</a>
+        <a href="index.html#faq">FAQ</a>
+        <a href="guide.html">Guide</a>
+        <a href="tools.html">Creator Studio</a>
+        <a id="xLink" hidden target="_blank" rel="noopener noreferrer">X</a>
+        <a id="discordLink" hidden target="_blank" rel="noopener noreferrer">Discord</a>
+        <a id="sourceLink" hidden target="_blank" rel="noopener noreferrer">Source code</a>
+        <a href="platform.html">Platform admin</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="config.js"></script>
+  <script src="lib.js"></script>
+  <script src="mynfts.js"></script>
+</body>
+</html>

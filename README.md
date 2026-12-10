@@ -12,8 +12,8 @@ Launch ERC-721 collections in minutes with no code and no approval queue — pai
   <a href="https://github.com/binharold/strknftlaunch/actions/workflows/pages.yml"><img src="https://img.shields.io/github/actions/workflow/status/binharold/strknftlaunch/pages.yml?branch=main&label=GitHub%20Pages&style=for-the-badge&logo=github" alt="GitHub Pages Deploy" /></a>
   <img src="https://img.shields.io/badge/Starknet-Cairo%202.22-ec796b?style=for-the-badge" alt="Starknet Cairo 2.22" />
   <img src="https://img.shields.io/badge/OpenZeppelin-4.0.1-38bdf8?style=for-the-badge" alt="OpenZeppelin Cairo 4.0.1" />
-  <img src="https://img.shields.io/badge/Foundry%20Tests-105%20Passing-34d399?style=for-the-badge" alt="105 Foundry Tests" />
-  <img src="https://img.shields.io/badge/E2E%20Checks-185%20Passing-34d399?style=for-the-badge" alt="185 E2E Checks" />
+  <img src="https://img.shields.io/badge/Foundry%20Tests-147%20Passing-34d399?style=for-the-badge" alt="147 Foundry Tests" />
+  <img src="https://img.shields.io/badge/E2E%20Checks-242%20Passing-34d399?style=for-the-badge" alt="242 E2E Checks" />
   <img src="https://img.shields.io/badge/Frontend-Zero%20Dependencies-0d1118?style=for-the-badge" alt="Zero Dependencies" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-0d1118?style=for-the-badge" alt="MIT License" /></a>
 </p>
@@ -99,6 +99,19 @@ These constraints are enforced inside Cairo smart contracts — neither creators
 | **Zero Contract Custody** | Payments transfer atomically from buyer to platform treasury and creator treasury during `mint`. Contracts hold `0` STRK. |
 | **Non-Upgradeable Contracts** | Neither `LaunchpadFactory` nor `LaunchCollection` contains proxy/upgrade hooks; two-step ownership protects admin transfers. |
 
+### v2 trust pack (`LaunchpadFactoryV2` + `LaunchCollectionV2`)
+
+v2 keeps every rule above and adds four, in new contracts (v1 stays byte-identical to the verified mainnet classes). The free-mint rule changes in one declared, capped way: the creator reserve.
+
+| Guarantee | Enforcement Rule |
+| :--- | :--- |
+| **Locked Reveal** | `reveal_commitment = sha256(base URI)` is fixed at launch; `reveal()` only accepts that exact folder, so metadata cannot be swapped after people mint. |
+| **Declared Creator Reserve** | At most 10% of supply, fixed at launch and public (`trust_info`). `reserve_mint` is the only free mint, and the owner / payout wallets can only mint from the reserve. With a reserve of 0, the creator cannot mint at all. |
+| **Price Lock** | Once a public mint has happened, the price can only go down. |
+| **Auto-Freeze** | Metadata freezes 7 days after the reveal, even if the creator never freezes it. |
+
+The site supports both factories at once (`factoryV2Address` in `config.js`, see [`DEPLOYMENT.md`](DEPLOYMENT.md#upgrade-to-v2-trust-pack)).
+
 ---
 
 ## Protocol Architecture
@@ -131,18 +144,19 @@ flowchart LR
 | Page | Purpose |
 | :--- | :--- |
 | [`index.html`](site/index.html) | Explore collections (`All` / `Live` / `Upcoming` / `Sold out`, *Verified only* toggle, search by name or `0x` address, sort by newest/price/mints), featured spotlight, protocol telemetry, rules, and FAQ |
-| [`collection.html`](site/collection.html) | Collection profile, Share & Voyager quick actions, live chain countdown, `Max` quantity picker, Sepolia faucet helper, live split bar, `approve + mint` multicall, and NFT gallery (`All` / `Mine` + Prev/Next modal) |
+| [`collection.html`](site/collection.html) | Collection profile, Share & Voyager quick actions, live chain countdown, `Max` quantity picker, Sepolia faucet helper, live split bar, `approve + mint` multicall, **mint receipt** (token ids, paid / creator / fee split, tx) with one-tap **Share on X / Telegram** and a 1080×1350 PNG card ([`receipt.js`](site/receipt.js)), NFT gallery (`All` / `Mine` + Prev/Next modal), **rarity viewer** for revealed collections (trait frequencies, rank, trait filters, computed in the browser on demand), and v2 trust rows |
+| [`mynfts.html`](site/mynfts.html) | **My NFTs**: every NFT the connected wallet (or any `?a=0x…` wallet) holds across all launchpad collections of both registries, with a shareable portfolio link |
 | [`create.html`](site/create.html) | 5-step launch wizard with auto-saved draft, inline Pinata IPFS uploaders, live URI verification, query-param pre-fill, live card & payout preview, and on-chain profile encoding |
-| [`tools.html`](site/tools.html) | Creator Studio ([`ipfs-tools.js`](site/ipfs-tools.js), [`generative.js`](site/generative.js)): client-side Pinata IPFS uploader, Generative Layer Builder (trait layers → unique images + metadata with attributes), offline extensionless `metadata/1..N` PKZIP builder, seeded provably fair Genesis shuffle with **Verify Token ID**, live reveal URI verifier (catches `.json` traps), and STRK economics calculator |
-| [`manage.html`](site/manage.html) | Creator control panel: copy mint link, pause/resume, schedule start, atomic owner first mint (#1), update price/wallet limits, reduce max supply, update payout/royalty, live-verify reveal URIs & freeze metadata, edit profile |
-| [`platform.html`](site/platform.html) | Platform owner dashboard: adjust fee for future collections, set platform treasury, toggle launch pause, verify or hide collections |
+| [`tools.html`](site/tools.html) | Creator Studio ([`ipfs-tools.js`](site/ipfs-tools.js), [`generative.js`](site/generative.js)): client-side Pinata IPFS uploader, Generative Layer Builder (trait layers → unique images + metadata with attributes) with a **60-second launch** (one click: generate → pin images → pin metadata → pre-filled launch form), offline extensionless `metadata/1..N` PKZIP builder, seeded provably fair Genesis shuffle with **Verify Token ID**, live reveal URI verifier (catches `.json` traps), and STRK economics calculator |
+| [`manage.html`](site/manage.html) | Creator control panel: copy mint link, pause/resume, schedule start, atomic owner first mint (#1; v2: creator reserve mint instead), update price/wallet limits, reduce max supply, update payout/royalty, live-verify reveal URIs (v2: checked against the locked commitment before signing) & freeze metadata, edit profile |
+| [`platform.html`](site/platform.html) | Platform owner dashboard: adjust fee for future collections, set platform treasury, toggle launch pause, verify or hide collections (factory picker when v1 and v2 are both live) |
 | [`404.html`](site/404.html) + SEO/PWA | Custom 404 fallback page paired with [`robots.txt`](site/robots.txt), [`sitemap.xml`](site/sitemap.xml), and [`manifest.webmanifest`](site/manifest.webmanifest) |
 
 **Trust Enforcement on the Frontend:**
 - **Verified:** Platform owner confirmed creator identity on official channels.
 - **Unverified:** Displayed with an explicit warning banner — permissionless deployment means anyone can copy names or artwork.
 - **Removed:** Hidden from discovery lists and blocked from minting on this UI (on-chain contract remains immutable).
-- The site refuses to interact with any address not registered in `LaunchpadFactory` (`is_collection`) or using any payment token other than STRK.
+- The site refuses to interact with any address not registered in one of its factories (`is_collection` on v2 or the legacy v1) or using any payment token other than STRK.
 - Admin panels deliberately omit ownership transfer and renounce actions.
 
 ---
@@ -164,7 +178,7 @@ Requires [Scarb](https://docs.swmansion.com/scarb) `2.22.0` (Sierra `1.10.0`) an
 ```bash
 cd contracts
 scarb --release build     # Compiles Sierra + CASM to target/release/
-snforge test              # Runs 105 Starknet Foundry unit & integration tests
+snforge test              # Runs 147 Starknet Foundry unit & integration tests
 ```
 
 ### 3. End-to-End Site Tests (Playwright + starknet.js)
@@ -198,7 +212,7 @@ site/                       Static frontend published directly to GitHub Pages
   tools.html / tools.js     Creator Studio page (generative.js: Generative Layer Builder)
   404.html, robots.txt,     Custom fallback, search indexing & PWA manifest
   sitemap.xml, *.webmanifest
-  assets/                   Self-hosted WOFF2 fonts, favicon, grain & OG cover
+  assets/                   Self-hosted WOFF2 fonts, favicon & OG cover
 dev-tests/                  Playwright + starknet.js end-to-end test suite
 previews/                   Hero banner and UI screenshots
 .github/workflows/          pages.yml (GitHub Pages mirror) and cloudflare-pages.yml (starkquanta.com)
@@ -211,4 +225,4 @@ LICENSE                     MIT
 
 - **License:** [MIT](LICENSE)
 - **Smart Contracts:** OpenZeppelin Contracts for Cairo `4.0.1`
-- **Typography:** Space Grotesk, Plus Jakarta Sans, and JetBrains Mono (SIL Open Font License 1.1, self-hosted in `site/assets/fonts`)
+- **Typography:** Newsreader, Inter, and JetBrains Mono (SIL Open Font License 1.1, self-hosted in `site/assets/fonts`)

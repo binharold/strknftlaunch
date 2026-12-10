@@ -39,7 +39,7 @@ sncast --version     # sncast 0.65.0
 ```bash
 cd contracts
 scarb --release build
-snforge test         # expect: 105 passed, 0 failed
+snforge test         # expect: 147 passed, 0 failed
 ```
 
 Run every `sncast` command below from the `contracts/` folder.
@@ -280,3 +280,68 @@ The contracts are **not upgradeable**, by design. To ship a new collection versi
 3. Point `config.js` at it.
 
 Collections launched from the old factory keep working forever.
+
+## Upgrade to v2 (trust pack)
+
+v2 is a new factory + collection pair, in new files (`launchpad_factory_v2.cairo`, `launch_collection_v2.cairo`). The v1 sources are untouched and still build to the verified class hashes above. Every v2 collection adds four guarantees, enforced by the contract:
+
+| Guarantee | What the contract does |
+|---|---|
+| Locked reveal | At launch the creator can commit to the final metadata folder: `reveal_commitment = sha256(base URI)`. `reveal()` then only accepts that exact folder. A collection revealed from the start is committed to its folder automatically by the site. |
+| Creator reserve | Declared at launch, at most 10% of supply, never changes. `reserve_mint(to, qty)` is the only free mint, and the owner / payout wallets can only mint from the reserve (paid or not). |
+| Price lock | After the first public mint, `set_mint_price` only accepts a lower price. |
+| Auto-freeze | Metadata freezes 7 days after the reveal, even if the creator never calls `freeze_metadata`. |
+
+`trust_info()` returns all of it in one call; the site shows it on every v2 collection page.
+
+Built with Scarb 2.22.0 (release profile):
+
+| Contract | Class hash |
+|---|---|
+| `LaunchCollectionV2` | `0x037c61af46d22ce0a7babe53cc2ac7e4fd41cd882acbb638b2e33f7a5ac92eaa` |
+| `LaunchpadFactoryV2` | `0x01b4f00ecf7f9f95ba97d9eaa93b4deb910e96dc1c8f03cf999935a8ef2e0f3b` |
+
+As in step 3, always use the hash `sncast` prints.
+
+### 1. Declare
+
+```bash
+sncast --account deployer declare --network sepolia --contract-name LaunchCollectionV2
+sncast --account deployer declare --network sepolia --contract-name LaunchpadFactoryV2
+```
+
+### 2. Deploy the v2 factory
+
+Constructor arguments, in order: the five of step 4 (with the **`LaunchCollectionV2`** class hash), then the v1 factory, so v2 refuses v1 collections and the v1 factory as payout addresses:
+
+1. `owner`
+2. `collection_class_hash`: the `LaunchCollectionV2` class hash
+3. `payment_token`: STRK `0x04718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d`
+4. `platform_treasury`
+5. `platform_fee_bps`
+6. `legacy_factory`: the v1 factory (mainnet `0x058e6dde28cae9d047125a3878001afeaf93d8cb72100afd6edd4433e2131f58`)
+
+```bash
+sncast --account deployer deploy --network sepolia \
+  --contract-name LaunchpadFactoryV2 \
+  --constructor-calldata \
+    0xYOUR_MAIN_WALLET \
+    0xLAUNCH_COLLECTION_V2_CLASS_HASH \
+    0x04718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d \
+    0xYOUR_TREASURY_WALLET \
+    500 \
+    0xV1_FACTORY_ADDRESS
+```
+
+### 3. Point the site at both factories
+
+Keep `factoryAddress` (v1) and add the new one:
+
+```js
+factoryAddress: "0x058e6dde…",   // v1: its collections stay listed and mintable
+factoryV2Address: "0x…",         // v2: every NEW collection launches here
+```
+
+With `factoryV2Address` set, the site lists both registries (v2 first), accepts collections of either factory, launches new collections on v2, shows a factory picker on `platform.html`, and adds to the creator panel the reserve mint and a local check that a reveal matches the commitment before anything is signed.
+
+Test the whole flow on Sepolia first (launch with a locked reveal and a reserve, reserve-mint, public mint, try a higher price, reveal), then repeat on mainnet.

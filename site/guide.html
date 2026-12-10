@@ -24,11 +24,13 @@
   <meta name="twitter:description" content="Step-by-step guide to launching an ERC-721 NFT collection on Starknet: wallet, IPFS artwork and metadata, STRK pricing, hidden reveal, royalties and costs.">
   <meta name="twitter:image" content="https://starkquanta.com/assets/og-image.jpg">
   <meta name="twitter:image:alt" content="StarkQuanta — NFT launchpad on Starknet">
-  <meta name="theme-color" content="#05060b">
+  <meta name="theme-color" content="#f7f6f3">
   <link rel="icon" href="favicon.ico" sizes="48x48">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
+  <link rel="preload" href="assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/newsreader-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
   <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"TechArticle","@id":"https://starkquanta.com/guide#article","headline":"How to launch an NFT collection on Starknet","description":"Step-by-step guide to launching an ERC-721 NFT collection on Starknet: wallet, IPFS artwork and metadata, STRK pricing, hidden reveal, royalties and costs.","image":"https://starkquanta.com/assets/og-image.jpg","datePublished":"2026-12-07","dateModified":"2026-12-07","inLanguage":"en","author":{"@id":"https://starkquanta.com/#org"},"publisher":{"@id":"https://starkquanta.com/#org"},"mainEntityOfPage":"https://starkquanta.com/guide"},{"@type":"Organization","@id":"https://starkquanta.com/#org","name":"StarkQuanta","url":"https://starkquanta.com/","logo":{"@type":"ImageObject","url":"https://starkquanta.com/assets/icon-512.png","width":512,"height":512},"sameAs":["https://github.com/binharold/strknftlaunch"]},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://starkquanta.com/"},{"@type":"ListItem","position":2,"name":"Guide","item":"https://starkquanta.com/guide"}]},{"@type":"FAQPage","@id":"https://starkquanta.com/guide#faq","mainEntity":[{"@type":"Question","name":"How much does it cost to launch an NFT collection on Starknet?","acceptedAnswer":{"@type":"Answer","text":"On StarkQuanta, launching costs only the Starknet network fee, paid in STRK. The platform earns 5% of each mint price instead, so you pay nothing up front."}},{"@type":"Question","name":"Do I need to write code?","acceptedAnswer":{"@type":"Answer","text":"No. You fill in a form and sign one transaction. Your collection is a standard ERC-721 contract built on OpenZeppelin Contracts for Cairo, and its source code is public."}},{"@type":"Question","name":"Can I do a free mint, whitelist or airdrop?","acceptedAnswer":{"@type":"Answer","text":"No. Every collection on StarkQuanta is a public, paid mint in STRK. The contracts have no free-mint, airdrop or owner-mint function, so creators pay to mint their own NFTs too."}},{"@type":"Question","name":"Which wallets work?","acceptedAnswer":{"@type":"Answer","text":"Ready (formerly Argent X), Braavos and any wallet that supports the Starknet Wallet API."}},{"@type":"Question","name":"Where can my NFTs be traded after the mint?","acceptedAnswer":{"@type":"Answer","text":"Collections are standard ERC-721 contracts with ERC-2981 royalties, so any Starknet marketplace that supports ERC-721 can list them."}}]}]}</script>
 </head>
@@ -45,6 +47,7 @@
         <a href="index.html#explore">Explore</a>
         <a href="create.html">Launch</a>
         <a href="tools.html">Tools</a>
+        <a href="mynfts.html">My NFTs</a>
         <a href="manage.html">My collections</a>
       </nav>
       <button class="btn btn-ghost btn-sm" id="walletBtn" type="button">Connect wallet</button>

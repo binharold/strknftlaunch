@@ -24,11 +24,13 @@
   <meta name="twitter:description" content="Launch your ERC-721 NFT collection on Starknet in minutes, with no code. Set a STRK price, supply, wallet limit, start time and royalty, then sign once.">
   <meta name="twitter:image" content="https://starkquanta.com/assets/og-image.jpg">
   <meta name="twitter:image:alt" content="StarkQuanta — NFT launchpad on Starknet">
-  <meta name="theme-color" content="#05060b">
+  <meta name="theme-color" content="#f7f6f3">
   <link rel="icon" href="favicon.ico" sizes="48x48">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
+  <link rel="preload" href="assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/newsreader-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -44,6 +46,7 @@
         <a href="index.html#explore">Explore</a>
         <a href="create.html" aria-current="page">Launch</a>
         <a href="tools.html">Tools</a>
+        <a href="mynfts.html">My NFTs</a>
         <a href="manage.html">My collections</a>
       </nav>
       <button class="btn btn-ghost btn-sm" id="walletBtn" type="button">Connect wallet</button>
@@ -156,19 +159,25 @@
           <legend><span class="num chip">3</span> Token metadata</legend>
           <div class="choice">
             <label><input type="radio" name="mode" value="hidden" checked><div><b>Hidden until reveal (recommended)</b><span>Every NFT shows the same placeholder until you reveal. Nobody can snipe rare pieces in advance.</span></div></label>
+            <div class="field" id="hiddenBox">
+              <div class="choice" role="radiogroup" aria-label="Placeholder">
+                <label><input type="radio" name="hiddenSrc" value="auto" checked><div><b>Use the collection image as the placeholder</b><span>We store a small placeholder metadata on-chain for you.</span></div></label>
+                <label><input type="radio" name="hiddenSrc" value="custom"><div><b>My own pre-reveal metadata</b><span>Link to a single JSON file (e.g. ipfs://…/hidden.json).</span></div></label>
+              </div>
+              <div class="input-action">
+                <input id="fHiddenUri" type="text" placeholder="ipfs://…/hidden.json" spellcheck="false" hidden>
+                <button class="btn btn-ghost btn-sm" id="testHiddenBtn" type="button" hidden>Test URI</button>
+              </div>
+              <div id="hiddenVerifyResult" class="verify-wrap" hidden></div>
+              <span class="error" id="eHiddenUri"></span>
+              <div class="field" id="lockBox" hidden>
+                <label for="fLockBase">Lock the reveal <span class="muted">(optional, recommended)</span></label>
+                <input id="fLockBase" type="text" placeholder="ipfs://<final metadata folder CID>/" spellcheck="false">
+                <span class="hint">Your final metadata folder. Only its fingerprint (sha256) goes on-chain now, so the art stays secret until the reveal, but the reveal can only use this exact folder: nobody can swap in different metadata after people mint.</span>
+                <span class="error" id="eLockBase"></span>
+              </div>
+            </div>
             <label><input type="radio" name="mode" value="revealed"><div><b>Revealed from the start</b><span>Your final metadata folder is ready now. Each NFT shows its own image immediately.</span></div></label>
-          </div>
-          <div class="field" id="hiddenBox">
-            <div class="choice">
-              <label><input type="radio" name="hiddenSrc" value="auto" checked><div><b>Use the collection image as the placeholder</b><span>We store a small placeholder metadata on-chain for you.</span></div></label>
-              <label><input type="radio" name="hiddenSrc" value="custom"><div><b>My own pre-reveal metadata</b><span>Link to a single JSON file (e.g. ipfs://…/hidden.json).</span></div></label>
-            </div>
-            <div class="input-action">
-              <input id="fHiddenUri" type="text" placeholder="ipfs://…/hidden.json" spellcheck="false" hidden>
-              <button class="btn btn-ghost btn-sm" id="testHiddenBtn" type="button" hidden>Test URI</button>
-            </div>
-            <div id="hiddenVerifyResult" class="verify-wrap" hidden></div>
-            <span class="error" id="eHiddenUri"></span>
           </div>
           <div class="field" id="baseBox" hidden>
             <label for="fBaseUri">Metadata folder (base URI)</label>
@@ -177,6 +186,7 @@
               <button class="btn btn-ghost btn-sm" id="testBaseBtn" type="button">Test URI</button>
             </div>
             <span class="hint">Must end with “/”. Token 7 will read &lt;base URI&gt;7. Files are named 1, 2, 3… (no .json). <a href="tools.html#zip">Generate extensionless metadata ZIP →</a></span>
+            <span class="hint" id="baseLockHint" hidden>Locked at launch: the folder's fingerprint goes on-chain, so this metadata can never be swapped.</span>
             <div id="baseVerifyResult" class="verify-wrap" hidden></div>
             <span class="error" id="eBaseUri"></span>
           </div>
@@ -227,12 +237,18 @@
               <span class="error" id="eTreasury"></span>
             </div>
           </div>
+          <div class="field" id="reserveField" hidden>
+            <label for="fReserve">Creator reserve <span class="muted">(free NFTs for your team)</span></label>
+            <input id="fReserve" type="text" inputmode="numeric" value="0">
+            <span class="hint" id="reserveHint">Up to 10% of supply. Fixed at launch and shown on your mint page; you mint it free from the creator panel. Your own wallets can only mint from this reserve. 0 = none.</span>
+            <span class="error" id="eReserve"></span>
+          </div>
         </fieldset>
 
         <fieldset>
           <legend><span class="num chip">5</span> Confirm</legend>
           <label class="check"><input type="checkbox" id="ack1"> I own the rights to this artwork, or have permission to sell it.</label>
-          <label class="check"><input type="checkbox" id="ack2"> I understand the rules: paid STRK mints only, no free mint or airdrop (I pay to mint too), the platform fee is fixed at launch, and supply can only go down.</label>
+          <label class="check"><input type="checkbox" id="ack2"> <span id="ack2Text">I understand the rules: paid STRK mints only, no free mint or airdrop (I pay to mint too), the platform fee is fixed at launch, and supply can only go down.</span></label>
           <span class="error" id="eAck"></span>
           <button class="btn btn-primary btn-lg btn-block" id="createBtn" type="submit">Launch collection</button>
           <p class="status" id="createStatus" role="status" aria-live="polite"></p>
@@ -245,7 +261,7 @@
           <div class="c-body">
             <div class="c-title"><h3 id="pvName">Your collection</h3></div>
             <div class="c-chips"><span class="chip chip-warn">Unverified</span><span class="chip" id="pvStatus">Live at launch</span></div>
-            <div class="c-meta"><span>Price <b id="pvPrice">—</b></span><span class="mono" id="pvSupply">0 / —</span></div>
+            <div class="c-meta"><span>Price <b id="pvPrice">—</b></span><span id="pvSupply">0 / —</span></div>
             <div class="progress"><span></span></div>
           </div>
         </div>

@@ -4,8 +4,8 @@
  *   - Never innerHTML: every on-chain / creator-supplied string goes through textContent.
  *   - Links: https:// only (validated with URL), opened with noopener noreferrer.
  *   - Images: ipfs:// / ar:// / https:// (and inline data:image) only.
- *   - The site only talks to collections that the configured factory lists
- *     (factory.is_collection) and whose payment token is the configured STRK.
+ *   - The site only talks to collections that one of the configured factories lists
+ *     (factory.is_collection: v2 and the legacy v1) and whose payment token is the configured STRK.
  *   - Approvals are always for the exact amount of one mint, never unlimited.
  * Wallets: Ready (Argent X), Braavos, Cartridge Controller and any wallet implementing the Starknet Wallet API.
  */
@@ -42,6 +42,9 @@
     royalty_info: "0x345dd6e5cb47eaa078f32efd06c3f2987cf8f2a8bbe65ca28ecb93f30c247ae",
     CollectionCreated: "0xfca650bfd622aeae91aa1471499a054e4c7d3f0d75fbcb98bdb3bbb0358b0c",
     Minted: "0x10bf1371d2e8135b470f00faa9f2c8b17d141530da60511c52125e2228908e5",
+    // v2 collections only
+    trust_info: "0x260468fd404bafd679c5561b18b3013de6038a885cdaf7a2fb5cf6aae806369",
+    ReserveMinted: "0x1e5d831b963c788a9f06a4af9957f0e9fe03fb1f8543b487f9487917a86d65",
   };
 
   // Mirrors Limits in contracts/src/launch_collection.cairo
@@ -54,6 +57,9 @@
     maxSymbol: 16,
     maxUri: 1024,
     maxContractUri: 2048,
+    // v2 only (LimitsV2 in contracts/src/launch_collection_v2.cairo)
+    maxReserveBps: 1000,
+    autoFreezeSeconds: 604800,
   };
 
   const MASK128 = (1n << 128n) - 1n;
@@ -108,7 +114,20 @@
   const network = C.network === "sepolia" ? "sepolia" : "mainnet";
   const decimals = Number.isInteger(C.tokenDecimals) ? C.tokenDecimals : 18;
   const symbol = typeof C.tokenSymbol === "string" ? clip(C.tokenSymbol, 12) : "STRK";
-  const factory = isAddress(C.factoryAddress) ? addr64(C.factoryAddress) : "";
+  // Two registries can be live at once: v2 (trust pack, where new collections launch)
+  // and the original v1 factory, whose collections stay listed and mintable.
+  const factoryV1 = isAddress(C.factoryAddress) ? addr64(C.factoryAddress) : "";
+  const factoryV2 = isAddress(C.factoryV2Address) && !sameAddr(C.factoryV2Address, factoryV1) ? addr64(C.factoryV2Address) : "";
+  /** Where new collections launch. */
+  const factory = factoryV2 || factoryV1;
+  /** Every registry the site trusts, newest first. */
+  const factories = Object.freeze([factoryV2, factoryV1].filter(Boolean));
+  /** 2 for the v2 factory, 1 for the legacy one, 0 for anything else. */
+  function factoryVersion(a) {
+    if (factoryV2 && sameAddr(a, factoryV2)) return 2;
+    if (factoryV1 && sameAddr(a, factoryV1)) return 1;
+    return 0;
+  }
   const paymentToken = isAddress(C.paymentToken) ? addr64(C.paymentToken) : "";
   const platformName = typeof C.platformName === "string" && C.platformName.trim() ? clip(C.platformName.trim(), 40) : "StarkQuanta";
 
@@ -385,6 +404,20 @@
     };
   }
 
+  /** TrustInfo of a v2 collection: 10 felts (u256 = low, high). */
+  function decodeTrustInfo(r) {
+    return {
+      version: num(r[0]),
+      commitment: u256(r[1], r[2]),
+      reserve: num(r[3]),
+      reserveMinted: num(r[4]),
+      publicMinted: u256(r[5], r[6]),
+      revealedAt: num(r[7]),
+      autoFreezeAt: num(r[8]),
+      priceLocked: bool(r[9]),
+    };
+  }
+
   function decodePlatformInfo(r) {
     return {
       owner: addr64(r[0]),
@@ -420,15 +453,23 @@
   // ------------------------------------------------------------------
   // Factory + collection reads
   // ------------------------------------------------------------------
-  async function loadPlatform() {
-    if (!factory) return null;
-    return decodePlatformInfo(await call(factory, SEL.platform_info));
+  /** platform_info of one registry (default: the one new collections launch on). */
+  async function loadPlatform(f = factory) {
+    if (!f) return null;
+    return { ...decodePlatformInfo(await call(f, SEL.platform_info)), address: f, version: factoryVersion(f) };
   }
 
-  /** Registry rows [start, start + count). */
-  async function loadEntries(start, count) {
-    if (!factory || count <= 0) return [];
-    return decodeEntries(await call(factory, SEL.collections_page, [toHex(start), toHex(count)]));
+  /** platform_info of every registry, newest first. Throws if any of them cannot be read. */
+  async function loadPlatforms() {
+    return Promise.all(factories.map((f) => loadPlatform(f)));
+  }
+
+  const tagEntry = (e, f) => Object.assign(e, { factory: f, version: factoryVersion(f) });
+
+  /** Registry rows [start, start + count) of factory `f`. */
+  async function loadEntries(start, count, f = factory) {
+    if (!f || count <= 0) return [];
+    return decodeEntries(await call(f, SEL.collections_page, [toHex(start), toHex(count)])).map((e) => tagEntry(e, f));
   }
 
   /** Batch: launch_info + name + symbol + contract_uri for many collections. */
@@ -455,18 +496,59 @@
     });
   }
 
-  /** The gatekeeper: a collection is used only if the factory lists it and it pays in STRK. */
+  /** The gatekeeper: a collection is used only if one of the factories lists it and it pays in STRK. */
   async function verifyCollection(address) {
-    if (!factory || !isAddress(address)) return { ok: false, reason: "invalid" };
-    const res = await call(factory, SEL.is_collection, [address]);
-    if (!res || !res.length) throw new Error("rpc");
-    if (!bool(res[0])) return { ok: false, reason: "unknown" };
-    const entry = decodeEntryAt(await call(factory, SEL.collection_entry, [address]), 0);
+    if (!factories.length || !isAddress(address)) return { ok: false, reason: "invalid" };
+    const res = await rpcMany("starknet_call", factories.map((f) => callReq(f, SEL.is_collection, [address])));
+    if (res.some((r) => !r || !r.result || !r.result.length)) throw new Error("rpc");
+    const k = res.findIndex((r) => bool(r.result[0]));
+    if (k === -1) return { ok: false, reason: "unknown" };
+    const f = factories[k];
+    const entry = tagEntry(decodeEntryAt(await call(f, SEL.collection_entry, [address]), 0), f);
     return { ok: true, entry };
   }
 
   function tokenOk(info) {
-    return !!info && !!paymentToken && sameAddr(info.token, paymentToken) && sameAddr(info.factory, factory);
+    return !!info && !!paymentToken && sameAddr(info.token, paymentToken) && factoryVersion(info.factory) > 0;
+  }
+
+  /** True for a collection deployed by the v2 factory (locked reveal, reserve, price lock, auto-freeze). */
+  const isV2 = (info) => !!info && factoryVersion(info.factory) === 2;
+
+  /** trust_info() of a v2 collection; null when it cannot be read. */
+  async function loadTrust(address) {
+    try {
+      const r = await call(address, SEL.trust_info);
+      return r && r.length >= 10 ? decodeTrustInfo(r) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /** Plain-language [label, text] rows for a v2 collection's trust pack. */
+  function trustRows(t, info) {
+    if (!t) return [];
+    const freeze = info && info.frozen ? "Frozen: token metadata can never change"
+      : t.autoFreezeAt ? `Token metadata locks automatically on ${fmtDate(t.autoFreezeAt)}`
+        : "Token metadata locks automatically 7 days after the reveal";
+    return [
+      ["Reveal", t.commitment
+        ? "Locked at launch: only the metadata committed before the mint can be revealed"
+        : "Not locked: the creator picks the metadata at reveal time"],
+      ["Creator reserve", t.reserve
+        ? `${t.reserveMinted} of ${t.reserve} used · free NFTs for the creator, declared at launch (max 10%)`
+        : "None: the creator declared no reserve, so every NFT is a paid public mint"],
+      ["Price lock", t.priceLocked
+        ? "Active: public minting has started, so the price can only go down"
+        : "Starts with the first public mint: the price can then only go down"],
+      ["Auto-freeze", freeze],
+    ];
+  }
+
+  /** sha256 of the UTF-8 bytes of `str`, as a BigInt: the v2 reveal commitment. */
+  async function sha256Uint(str) {
+    const d = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(str))));
+    return BigInt("0x" + Array.from(d, (x) => x.toString(16).padStart(2, "0")).join(""));
   }
 
   // Chain clock: the contract returns the block timestamp, so countdowns do not
@@ -869,6 +951,7 @@
     "URI is empty", "Base URI must end with /", "Metadata is frozen", "Not revealed yet",
     "Creation is paused", "Not a launchpad collection", "Caller is not the owner",
     "insufficient balance", "insufficient allowance",
+    "Reserve above 10%", "Creator reserve exceeded", "Reveal does not match commit", "Price can only go down",
   ];
   function friendlyRevert(reason) {
     const r = String(reason || "");
@@ -931,7 +1014,7 @@
   function confirmDialog(title, rows, opts = {}) {
     return new Promise((resolve) => {
       const list = el("dl", { className: "kv" });
-      for (const [k, v] of rows) list.append(el("dt", { text: k }), el("dd", { text: v }));
+      for (const [k, v] of rows) list.append(el("dt", { text: k }), el("dd", { text: v, className: /^0x[0-9a-f]+$/i.test(v) ? "mono" : null }));
       const ok = el("button", { type: "button", className: "btn " + (opts.danger ? "btn-danger" : "btn-primary"), text: opts.okText || "Confirm in wallet" });
       const cancel = el("button", { type: "button", className: "btn btn-ghost", text: "Cancel" });
       const d = el("dialog", { className: "dialog" },
@@ -955,7 +1038,7 @@
   function trustChip(entry) {
     if (!entry) return null;
     if (entry.hidden) return chip("Removed", "danger");
-    return entry.verified ? chip("✓ Verified", "verified") : chip("Unverified", "warn");
+    return entry.verified ? chip("Verified", "verified") : chip("Unverified", "warn");
   }
 
   async function copyText(value) {
@@ -1068,12 +1151,12 @@
 
   window.LP = Object.freeze({
     C, SEL, LIMITS, CHAIN_IDS, NETWORK_NAMES, MAX_U32, MAX_U64,
-    network, decimals, symbol, factory, paymentToken, platformName,
+    network, decimals, symbol, factory, factories, factoryV1, factoryV2, factoryVersion, paymentToken, platformName,
     $, el, isAddress, toHex, addr64, sameAddr, u256, u256Calldata, bool, num, sleep, short, clip,
     parseUnits, formatUnits, fmtToken, fmtBps, MIN_PRICE, MIN_PRICE_TEXT, explorerTx, explorerContract, safeUrl, getParam, utf8Len,
     rpc, call, callReq, rpcMany,
-    encodeByteArray, decodeByteArray, decodeByteArrayAt, decodeLaunchInfo, decodePlatformInfo, decodeEntryAt, decodeEntries,
-    loadPlatform, loadEntries, loadCollections, verifyCollection, tokenOk, chainNow, statusOf, STATUS_LABEL,
+    encodeByteArray, decodeByteArray, decodeByteArrayAt, decodeLaunchInfo, decodePlatformInfo, decodeEntryAt, decodeEntries, decodeTrustInfo,
+    loadPlatform, loadPlatforms, loadEntries, loadCollections, verifyCollection, tokenOk, isV2, loadTrust, trustRows, sha256Uint, chainNow, statusOf, STATUS_LABEL,
     fmtCountdown, fmtDate,
     httpCandidates, fetchJson, parseDataJson, jsonDataUri, parseCollectionMeta, parseTokenMeta, setImage, monogram,
     wallet, onWallet, openWalletDialog, connect, ensureReady, switchChain, invoke, waitForReceipt, friendlyRevert, runTx,

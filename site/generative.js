@@ -462,6 +462,7 @@
     metadataUri: "",
     busy: false,
     stop: false,
+    quick: false, // the 60-second launch is running
   };
 
   const SIZE_STEPS = [4096, 2048, 1600, 1024, 800, 512, 256];
@@ -657,8 +658,9 @@
     }
   }
 
+  /** Renders the whole collection. Resolves true when a result is ready. */
   async function onBuild() {
-    if (ui.busy) return;
+    if (ui.busy) return false;
     const started = Date.now();
     try {
       setBusy(true, "build");
@@ -690,7 +692,7 @@
       if (!res) {
         setProgress(null);
         LP.setStatus($("genStatus"), "Stopped. Nothing was kept.", "");
-        return;
+        return false;
       }
       const totalBytes = imageEntries(res.items).reduce((s, it) => s + it.size, 0);
       setProgress(null);
@@ -701,9 +703,11 @@
       if ($("genOutput").getBoundingClientRect().top > window.innerHeight) $("genOutput").scrollIntoView({ behavior: "smooth", block: "start" });
       const secs = Math.max(1, Math.round((Date.now() - started) / 1000));
       LP.setStatus($("genStatus"), `Generated ${fmtInt(res.items.length)} unique NFTs in ${secs} s. Seed: ${plan.seed}`, "ok");
+      return true;
     } catch (e) {
       setProgress(null);
       LP.setStatus($("genStatus"), e.message || "Generation failed.", "err");
+      return false;
     } finally {
       setBusy(false);
       renderLayerList();
@@ -782,24 +786,128 @@
     }
   }
 
-  function initOutput() {
-    $("genImagesUploadBtn").addEventListener("click", () => withButton($("genImagesUploadBtn"), async () => {
-      const r = ui.result;
-      const st = $("genImagesStatus");
-      const jwt = requireJwt(st);
-      if (!r || !jwt) return;
-      const entries = imageEntries(r.items);
-      LP.setStatus(st, `Uploading ${fmtInt(entries.length)} images (${fmtBytes(r.totalBytes)}) to Pinata… keep this tab open.`);
-      try {
-        const uri = await LPT.pinDirectory(entries.map((it) => ({ relPath: it.file, blob: it.blob })), jwt, folderLabel("images"));
-        ui.imagesUri = uri;
-        $("genImagesUri").value = uri;
-        refreshLaunchLink();
-        LP.setStatus(st, "Images pinned. Their file names are content hashes, so they reveal nothing about token order.", "ok");
-      } catch (e) {
-        LP.setStatus(st, (e.message || "Upload failed.") + " You can download the images ZIP and upload the folder in the Pinata app.", "err");
+  let imagesBaseOrFail = () => "";
+
+  /** Pins every image to Pinata. Resolves true when ui.imagesUri is set. */
+  async function uploadImages() {
+    const r = ui.result;
+    const st = $("genImagesStatus");
+    const jwt = requireJwt(st);
+    if (!r || !jwt) return false;
+    const entries = imageEntries(r.items);
+    LP.setStatus(st, `Uploading ${fmtInt(entries.length)} images (${fmtBytes(r.totalBytes)}) to Pinata… keep this tab open.`);
+    try {
+      const uri = await LPT.pinDirectory(entries.map((it) => ({ relPath: it.file, blob: it.blob })), jwt, folderLabel("images"));
+      ui.imagesUri = uri;
+      $("genImagesUri").value = uri;
+      refreshLaunchLink();
+      LP.setStatus(st, "Images pinned. Their file names are content hashes, so they reveal nothing about token order.", "ok");
+      return true;
+    } catch (e) {
+      LP.setStatus(st, (e.message || "Upload failed.") + " You can download the images ZIP and upload the folder in the Pinata app.", "err");
+      return false;
+    }
+  }
+
+  /** Pins the metadata folder (1, 2, 3… without extension). Resolves true when ui.metadataUri is set. */
+  async function uploadMetadata() {
+    const r = ui.result;
+    const st = $("genMetaStatus");
+    if (!r) return false;
+    const imagesBase = imagesBaseOrFail();
+    if (!imagesBase) return false;
+    const jwt = requireJwt(st);
+    if (!jwt) return false;
+    LP.setStatus(st, `Uploading ${fmtInt(r.items.length)} metadata files to Pinata…`);
+    try {
+      const m = { ...meta(), imagesBase };
+      const uri = await LPT.pinDirectory(r.items.map((it) => ({
+        relPath: String(it.tokenId),
+        blob: new Blob([tokenMetadata(it, m)], { type: "application/json" }),
+      })), jwt, folderLabel("metadata"));
+      ui.metadataUri = uri;
+      $("genMetaCid").textContent = uri;
+      $("genMetaResult").hidden = false;
+      refreshLaunchLink();
+      LP.setStatus(st, "Metadata pinned. Anyone with this link can now see every token's traits.", "ok");
+      return true;
+    } catch (e) {
+      LP.setStatus(st, e.message || "Upload failed.", "err");
+      return false;
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // 60-second launch: generate → pin images → pin metadata → launch form
+  // ------------------------------------------------------------------
+  /** "Quantum Cats" -> "QC", "Superposed" -> "SUPER": a starting symbol the creator can change. */
+  function suggestSymbol(name) {
+    const words = String(name).toUpperCase().replace(/[^A-Z0-9 ]+/g, " ").trim().split(/\s+/).filter(Boolean);
+    if (!words.length) return "";
+    const s = words.length > 1 ? words.map((w) => w[0]).join("") : words[0];
+    return s.slice(0, 6);
+  }
+
+  function quickStep(step, state) {
+    const li = document.querySelector(`#genQuickSteps li[data-step="${step}"]`);
+    if (!li) return;
+    li.classList.remove("is-active", "is-done", "is-error");
+    if (state) li.classList.add("is-" + state);
+  }
+
+  async function onQuick() {
+    if (ui.busy || ui.quick) return;
+    const status = $("genQuickStatus");
+    if (!ui.layers || !ui.layers.length) { LP.setStatus(status, "Choose a layers folder first (above).", "err"); return; }
+    let jwt = LPT.getPinataJwt();
+    if (!jwt && $("genQuickJwt").value.trim()) jwt = LPT.setPinataJwt($("genQuickJwt").value);
+    if (!jwt) {
+      $("genQuickJwtBox").hidden = false;
+      $("genQuickJwt").focus();
+      LP.setStatus(status, "Paste your Pinata JWT once: it uploads the files to IPFS from this browser and is kept only in this tab.", "err");
+      return;
+    }
+    $("genQuickJwtBox").hidden = true;
+    ui.quick = true;
+    const btn = $("genQuickBtn");
+    btn.disabled = true;
+    btn.classList.add("busy");
+    $("genQuickSteps").hidden = false;
+    for (const st of ["gen", "img", "meta", "go"]) quickStep(st, "");
+    LP.setStatus(status, "");
+    const started = Date.now();
+    const fail = (step, text) => { quickStep(step, "error"); LP.setStatus(status, text, "err"); };
+    try {
+      quickStep("gen", "active");
+      if (!(ui.result && ui.result.key === settingsKey())) {
+        if (!(await onBuild())) return fail("gen", "Generation did not finish. Fix the message above and try again.");
       }
-    }));
+      quickStep("gen", "done");
+      quickStep("img", "active");
+      ui.busy = true;
+      if (!ui.imagesUri && !(await uploadImages())) return fail("img", "The image upload failed: see the message in the output panel.");
+      quickStep("img", "done");
+      quickStep("meta", "active");
+      if (!ui.metadataUri && !(await uploadMetadata())) return fail("meta", "The metadata upload failed: see the message in the output panel.");
+      quickStep("meta", "done");
+      quickStep("go", "active");
+      const secs = Math.max(1, Math.round((Date.now() - started) / 1000));
+      LP.setStatus(status, `Ready in ${secs} s. Opening the launch form…`, "ok");
+      const url = new URL($("genLaunchLink").href, location.href);
+      const sym = suggestSymbol(meta().name);
+      if (sym) url.searchParams.set("symbol", sym);
+      url.searchParams.set("quick", "1");
+      location.href = url.href;
+    } finally {
+      ui.busy = false;
+      ui.quick = false;
+      btn.disabled = false;
+      btn.classList.remove("busy");
+    }
+  }
+
+  function initOutput() {
+    $("genImagesUploadBtn").addEventListener("click", () => withButton($("genImagesUploadBtn"), uploadImages));
 
     $("genImagesZipBtn").addEventListener("click", () => withButton($("genImagesZipBtn"), async () => {
       const r = ui.result;
@@ -820,7 +928,7 @@
     });
     for (const id of ["genName", "genDesc"]) $(id).addEventListener("input", () => { if (ui.result) { ui.metadataUri = ""; $("genMetaResult").hidden = true; refreshLaunchLink(); } });
 
-    const imagesBaseOrFail = () => {
+    imagesBaseOrFail = () => {
       const b = normalizeBaseUri($("genImagesUri").value);
       if (!b.ok) { LP.setStatus($("genMetaStatus"), b.error + " Upload the images first (step 1).", "err"); return ""; }
       $("genImagesUri").value = b.uri;
@@ -840,30 +948,7 @@
       }
     }));
 
-    $("genMetaUploadBtn").addEventListener("click", () => withButton($("genMetaUploadBtn"), async () => {
-      const r = ui.result;
-      const st = $("genMetaStatus");
-      if (!r) return;
-      const imagesBase = imagesBaseOrFail();
-      if (!imagesBase) return;
-      const jwt = requireJwt(st);
-      if (!jwt) return;
-      LP.setStatus(st, `Uploading ${fmtInt(r.items.length)} metadata files to Pinata…`);
-      try {
-        const m = { ...meta(), imagesBase };
-        const uri = await LPT.pinDirectory(r.items.map((it) => ({
-          relPath: String(it.tokenId),
-          blob: new Blob([tokenMetadata(it, m)], { type: "application/json" }),
-        })), jwt, folderLabel("metadata"));
-        ui.metadataUri = uri;
-        $("genMetaCid").textContent = uri;
-        $("genMetaResult").hidden = false;
-        refreshLaunchLink();
-        LP.setStatus(st, "Metadata pinned. Anyone with this link can now see every token's traits.", "ok");
-      } catch (e) {
-        LP.setStatus(st, e.message || "Upload failed.", "err");
-      }
-    }));
+    $("genMetaUploadBtn").addEventListener("click", () => withButton($("genMetaUploadBtn"), uploadMetadata));
 
     $("genCopyMeta").addEventListener("click", async () => {
       if (await LP.copyText($("genMetaCid").textContent.trim())) LP.toast("Copied to clipboard.", "ok");
@@ -887,6 +972,10 @@
       $(id).addEventListener("change", () => invalidateOutput());
     }
     initOutput();
+    if ($("genQuickBtn")) {
+      $("genQuickBtn").addEventListener("click", onQuick);
+      if (!LPT.getPinataJwt()) $("genQuickJwtBox").hidden = false;
+    }
     if (!(await supportsWebp())) {
       const opt = $("genFormat").querySelector('option[value="webp"]');
       if (opt) { opt.disabled = true; opt.textContent = "WebP (not supported in this browser)"; }
@@ -904,6 +993,7 @@
     tokenMetadata,
     normalizeBaseUri,
     rarityTable,
+    suggestSymbol,
   });
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);

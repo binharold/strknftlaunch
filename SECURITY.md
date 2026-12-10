@@ -1,6 +1,6 @@
 # Security notes
 
-> **The contracts have not been audited.** They are covered by 105 Starknet Foundry tests and the site by 185 end-to-end checks, but tests are not an audit. Launch with that in mind.
+> **The contracts have not been audited.** They are covered by 147 Starknet Foundry tests and the site by 242 end-to-end checks, but tests are not an audit. Launch with that in mind.
 
 ## Reporting a problem
 
@@ -25,6 +25,15 @@ Please do **not** open a public issue for a vulnerability. Use GitHub's private 
 - **Parameters are validated twice.** The factory checks them before deploying (clear errors), and the collection constructor checks them again.
 - **Two-step ownership.** Ownership moves only when the new owner accepts. The site's panels do not offer transfer or renounce at all.
 - **No upgradeability.** The code you read on Voyager is the code that runs.
+
+### v2 collections (`LaunchCollectionV2`)
+
+The rows above describe v1. A v2 creator additionally:
+
+- **can** mint for free, but only the reserve declared at launch (at most 10% of supply, public through `trust_info()`), with `reserve_mint`; their owner and payout wallets can only mint from that reserve, paid or not;
+- **cannot** reveal any folder other than the one committed at launch (when a commitment was set), raise the price once a public mint has happened, or change metadata more than 7 days after the reveal.
+
+The reveal commitment is `sha256` of the folder URI's UTF-8 bytes (`core::sha256`). It hides the folder until the reveal, but a guessable URI could be brute-forced; IPFS CIDs are not guessable. The v2 factory knows the v1 registry (`legacy_factory`), so neither factory's collections nor the v1 factory can be used as a payout address.
 
 ## Site design choices
 
