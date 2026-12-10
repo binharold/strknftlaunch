@@ -117,8 +117,25 @@
     let treasury = "0x0";
     if (treasuryIn) {
       if (!LP.isAddress(treasuryIn)) errors.Treasury = "Not a valid Starknet address.";
-      else if (LP.sameAddr(treasuryIn, LP.paymentToken) || LP.sameAddr(treasuryIn, LP.factory)) errors.Treasury = "This address cannot receive payouts.";
+      else if (LP.sameAddr(treasuryIn, LP.paymentToken) || LP.factories.some((f) => LP.sameAddr(treasuryIn, f))) errors.Treasury = "This address cannot receive payouts.";
       else treasury = LP.addr64(treasuryIn);
+    }
+
+    // v2 trust pack: declared creator reserve + locked reveal (sha256 of the final folder).
+    const v2 = !!LP.factoryV2;
+    let reserve = 0;
+    let lockBase = "";
+    if (v2) {
+      const rv = intField(val("fReserve") || "0", 0, LP.MAX_U32);
+      if (rv === null) errors.Reserve = "Whole number, 0 = no reserve.";
+      else if (supply !== null && rv * 10000 > supply * LP.LIMITS.maxReserveBps) {
+        errors.Reserve = `Max 10% of supply (${Math.floor((supply * LP.LIMITS.maxReserveBps) / 10000)} for ${supply.toLocaleString("en-US")}).`;
+      } else reserve = rv;
+      if (mode === "revealed") lockBase = baseUri;
+      else {
+        lockBase = val("fLockBase");
+        const e = uriError(lockBase, { folder: true }); if (e) errors.LockBase = e;
+      }
     }
 
     if (!$("ack1").checked || !$("ack2").checked) errors.Ack = "Please confirm both statements.";
@@ -136,10 +153,10 @@
       LP.toHex(royaltyBps),
       treasury,
     ];
-    return { errors, calldata, name, symbol, image, price, supply, limit, start, royaltyBps, treasury, mode };
+    return { errors, calldata, name, symbol, image, price, supply, limit, start, royaltyBps, treasury, mode, v2, reserve, lockBase };
   }
 
-  const FIELDS = ["Name", "Symbol", "Desc", "Image", "Banner", "Website", "X", "Discord", "HiddenUri", "BaseUri", "Price", "Supply", "Limit", "Start", "Royalty", "Treasury", "Ack"];
+  const FIELDS = ["Name", "Symbol", "Desc", "Image", "Banner", "Website", "X", "Discord", "HiddenUri", "BaseUri", "Price", "Supply", "Limit", "Start", "Royalty", "Treasury", "Reserve", "LockBase", "Ack"];
   const touched = new Set();
 
   function showErrors(errors, all) {
@@ -187,7 +204,7 @@
   }
 
   const DRAFT_KEY = "lp_create_draft";
-  const DRAFT_IDS = ["fName", "fSymbol", "fDesc", "fImage", "fBanner", "fWebsite", "fX", "fDiscord", "fHiddenUri", "fBaseUri", "fPrice", "fSupply", "fLimit", "fStart", "fRoyalty", "fTreasury"];
+  const DRAFT_IDS = ["fName", "fSymbol", "fDesc", "fImage", "fBanner", "fWebsite", "fX", "fDiscord", "fHiddenUri", "fBaseUri", "fPrice", "fSupply", "fLimit", "fStart", "fRoyalty", "fTreasury", "fReserve", "fLockBase"];
 
   function saveDraft() {
     try {
@@ -196,7 +213,7 @@
       for (const id of DRAFT_IDS) {
         const v = String($(id).value || "");
         data[id] = v;
-        if (v && id !== "fLimit" && id !== "fRoyalty") hasAny = true;
+        if (v && id !== "fLimit" && id !== "fRoyalty" && !(id === "fReserve" && v === "0")) hasAny = true;
       }
       data.mode = radio("mode");
       data.hiddenSrc = radio("hiddenSrc");
@@ -213,7 +230,7 @@
 
   function applyQueryOrDraft() {
     const q = new URLSearchParams(location.search);
-    const qMap = { name: "fName", symbol: "fSymbol", desc: "fDesc", image: "fImage", banner: "fBanner", base: "fBaseUri", supply: "fSupply", price: "fPrice" };
+    const qMap = { name: "fName", symbol: "fSymbol", desc: "fDesc", image: "fImage", banner: "fBanner", base: "fBaseUri", supply: "fSupply", price: "fPrice", lock: "fLockBase" };
     let usedQuery = false;
     for (const [param, id] of Object.entries(qMap)) {
       const v = q.get(param);
@@ -251,6 +268,10 @@
     $("fHiddenUri").hidden = radio("hiddenSrc") !== "custom";
     if ($("testHiddenBtn")) $("testHiddenBtn").hidden = radio("hiddenSrc") !== "custom";
     $("fStart").hidden = radio("start") !== "later";
+    const v2 = !!LP.factoryV2;
+    $("lockBox").hidden = !v2;
+    $("baseLockHint").hidden = !v2;
+    $("reserveField").hidden = !v2;
     const c = collect();
     showErrors(c.errors, false);
     updatePreview(c);
@@ -286,6 +307,19 @@
     if (platform.paused) { LP.setStatus($("createStatus"), "Creating new collections is paused by the platform right now.", "err"); return; }
     if (!LP.sameAddr(platform.token, LP.paymentToken)) { LP.setStatus($("createStatus"), "Factory payment token mismatch. Not launching.", "err"); return; }
 
+    let calldata = c.calldata;
+    const trustRows = [];
+    if (c.v2) {
+      // CollectionParamsV2 = the v1 fields + reveal_commitment (u256) + creator_reserve (u32).
+      const commit = c.lockBase ? await LP.sha256Uint(c.lockBase) : 0n;
+      calldata = [...calldata, ...LP.u256Calldata(commit), LP.toHex(c.reserve)];
+      trustRows.push(
+        ["Creator reserve", c.reserve ? `${c.reserve} free NFTs for you (shown publicly)` : "None: your wallets cannot mint"],
+        ["Reveal", c.lockBase ? `Locked to ${c.lockBase.length > 60 ? c.lockBase.slice(0, 57) + "…" : c.lockBase}` : "Not locked"],
+        ["Price lock", "After the first public mint the price can only go down"],
+        ["Auto-freeze", "Metadata freezes 7 days after the reveal"],
+      );
+    }
     const fee = (c.price * BigInt(platform.feeBps)) / 10000n;
     const ok = await LP.confirmDialog("Launch this collection?", [
       ["Name", `${c.name} (${c.symbol})`],
@@ -297,13 +331,14 @@
       ["Royalty", LP.fmtBps(c.royaltyBps)],
       ["Payout wallet", c.treasury === "0x0" ? LP.wallet.account : c.treasury],
       ["Metadata", c.mode === "revealed" ? "Revealed from the start" : "Hidden until reveal"],
+      ...trustRows,
     ], { note: "The platform fee and the payment token (STRK) are fixed forever for this collection.", okText: "Launch" });
     if (!ok) return;
 
     busy = true;
     $("createBtn").disabled = true;
     $("createBtn").classList.add("busy");
-    const receipt = await LP.runTx([{ contract_address: LP.factory, entry_point: "create_collection", calldata: c.calldata }], $("createStatus"), {
+    const receipt = await LP.runTx([{ contract_address: LP.factory, entry_point: "create_collection", calldata }], $("createStatus"), {
       pending: "Deploying your collection… ",
       done: "Launched · ",
     });
@@ -316,6 +351,10 @@
     const ev = (receipt.events || []).find((x) => LP.sameAddr(x.from_address, LP.factory) && x.keys && LP.sameAddr(x.keys[0], LP.SEL.CollectionCreated));
     const addr = ev && LP.isAddress(LP.toHex(ev.keys[1])) ? LP.addr64(ev.keys[1]) : "";
     if (!addr) { banner("ok", "Launched", "Your collection was created. Find it under My collections."); return; }
+    // Remember the locked folder on this device so the creator panel can prefill the reveal.
+    if (c.v2 && c.mode !== "revealed" && c.lockBase) {
+      try { localStorage.setItem("lp_lock_" + addr, c.lockBase); } catch (_) {}
+    }
     $("newAddress").textContent = addr;
     $("viewLink").href = "collection.html?c=" + addr;
     $("manageLink").href = "manage.html?c=" + addr;
@@ -392,6 +431,15 @@
     LP.initChrome();
     if (!LP.factory) banner("warn", "Launching soon", "The launchpad factory is not configured on this site yet. You can fill in the form, but launching is disabled.");
     applyQueryOrDraft();
+    // Arriving from the 60-second launch: art and metadata are already on IPFS.
+    if (LP.getParam("quick") === "1" && LP.factory) {
+      banner("ok", "Your collection is ready to launch",
+        "Images and metadata are pinned on IPFS and filled in below. Check the symbol, set your price, tick the two boxes and launch.");
+      setTimeout(() => { $("fPrice").focus(); $("fPrice").scrollIntoView({ behavior: "smooth", block: "center" }); }, 50);
+    }
+    if (LP.factoryV2) {
+      $("ack2Text").textContent = "I understand the rules: public mints are paid in STRK, my own wallets can only mint the reserve declared here (max 10%, shown publicly), the platform fee is fixed at launch, the price can only go down after the first public mint, and supply can only go down.";
+    }
     const form = $("createForm");
     form.addEventListener("input", (e) => {
       const id = (e.target.id || "").replace(/^f/, "");
@@ -411,7 +459,7 @@
     form.addEventListener("submit", submit);
     if ($("clearDraftBtn")) {
       $("clearDraftBtn").addEventListener("click", () => {
-        for (const id of DRAFT_IDS) if ($(id)) $(id).value = id === "fLimit" ? "5" : id === "fRoyalty" ? "5" : "";
+        for (const id of DRAFT_IDS) if ($(id)) $(id).value = id === "fLimit" ? "5" : id === "fRoyalty" ? "5" : id === "fReserve" ? "0" : "";
         for (const [n, v] of [["mode", "hidden"], ["hiddenSrc", "auto"], ["start", "now"]]) {
           const r = document.querySelector(`input[name="${n}"][value="${v}"]`);
           if (r) r.checked = true;

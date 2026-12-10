@@ -30,6 +30,7 @@
         <a href="index.html#explore">Explore</a>
         <a href="create.html">Launch</a>
         <a href="tools.html">Tools</a>
+        <a href="mynfts.html">My NFTs</a>
         <a href="manage.html" aria-current="page">My collections</a>
       </nav>
       <button class="btn btn-ghost btn-sm" id="walletBtn" type="button">Connect wallet</button>
@@ -90,6 +91,13 @@
             <span class="label">Owner first mint (#1)</span>
             <div class="row-wrap"><button class="btn btn-primary" id="firstMintBtn" type="button">Mint #1 (Owner first mint)</button></div>
             <span class="hint small muted" id="firstMintHint">One transaction: opens the sale if it is locked, buys token #1 at the full price, then locks it again. Nobody can mint in between.</span>
+          </div>
+          <div class="action" id="reserveBox" hidden>
+            <span class="label">Creator reserve <span class="muted" id="reserveLeft"></span></span>
+            <label class="label small" for="reserveTo">Send to</label>
+            <input id="reserveTo" type="text" placeholder="0x… recipient wallet" spellcheck="false" autocomplete="off">
+            <div class="row-wrap"><input id="reserveQty" class="qty-input" type="text" inputmode="numeric" value="1" aria-label="Quantity"><button class="btn btn-primary" id="reserveBtn" type="button">Mint from reserve</button></div>
+            <span class="hint small muted" id="reserveHint">Declared at launch and shown on your mint page. Free, up to 20 per transaction, works even while the sale is paused.</span>
           </div>
           <p class="status" id="saleStatus" role="status"></p>
         </div>

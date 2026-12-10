@@ -44,6 +44,7 @@
         <a href="index.html#explore">Explore</a>
         <a href="create.html">Launch</a>
         <a href="tools.html">Tools</a>
+        <a href="mynfts.html">My NFTs</a>
         <a href="manage.html">My collections</a>
       </nav>
       <button class="btn btn-ghost btn-sm" id="walletBtn" type="button">Connect wallet</button>
@@ -123,7 +124,7 @@
           <h2>Before you mint</h2>
           <ul class="steps counted">
             <li><span class="num" aria-hidden="true"></span><div><b>Check the badge</b>Unverified collections were not checked by the platform. Confirm the contract address on the creator's official channels.</div></li>
-            <li><span class="num" aria-hidden="true"></span><div><b>Paid mint only</b>Nobody, including the creator, can mint for free. The price and the split are shown above.</div></li>
+            <li><span class="num" aria-hidden="true"></span><div id="rulePaid"><b>Paid mint only</b>Nobody, including the creator, can mint for free. The price and the split are shown above.</div></li>
             <li><span class="num" aria-hidden="true"></span><div><b>Artwork may be hidden</b>Until the reveal, every NFT shows the same placeholder. Metadata can be frozen forever afterwards.</div></li>
           </ul>
         </div>
@@ -150,6 +151,34 @@
       <div class="nft-grid" id="galGrid"></div>
       <p class="msg" id="galMsg" hidden></p>
       <div class="more"><button class="btn btn-ghost" id="galMore" type="button" hidden>Load more</button></div>
+    </section>
+
+    <section class="section" id="rarity" hidden>
+      <div class="section-head">
+        <div><span class="eyebrow">Rarity</span><h2>Trait rarity &amp; rank</h2><p class="small muted" id="rarIntro">Ranks every NFT by how rare its traits are. Computed in your browser from the revealed metadata: nothing is stored or guessed.</p></div>
+        <button class="btn btn-primary" id="rarBtn" type="button">Compute rarity</button>
+      </div>
+      <div class="progress rar-progress" id="rarProgress" role="progressbar" aria-label="Reading metadata" aria-valuemin="0" aria-valuemax="100" hidden><span id="rarFill"></span></div>
+      <p class="status" id="rarStatus" role="status"></p>
+      <div class="rar-layout" id="rarBody" hidden>
+        <aside class="rar-traits" id="rarTraits" aria-label="Filter by trait"></aside>
+        <div class="rar-main">
+          <div class="toolbar">
+            <span class="small muted" id="rarInfo"></span>
+            <span class="spacer"></span>
+            <label class="toggle"><input type="checkbox" id="rarMintedOnly"> Minted only</label>
+            <button class="btn btn-ghost btn-sm" id="rarClear" type="button" hidden>Clear filters</button>
+            <select id="rarSort" aria-label="Sort by rarity">
+              <option value="rare">Rarest first</option>
+              <option value="common">Most common first</option>
+              <option value="id">Token #</option>
+            </select>
+          </div>
+          <div class="nft-grid" id="rarGrid"></div>
+          <p class="msg" id="rarMsg" hidden></p>
+          <div class="more"><button class="btn btn-ghost" id="rarMore" type="button" hidden>Load more</button></div>
+        </div>
+      </div>
     </section>
   </main>
 
@@ -193,6 +222,7 @@
 
   <script src="config.js"></script>
   <script src="lib.js"></script>
+  <script src="receipt.js"></script>
   <script src="collection.js"></script>
 </body>
 </html>

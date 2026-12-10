@@ -800,6 +800,7 @@ footer { margin-top: 128px; border-top: 1px solid var(--line); }
 .action:first-of-type { margin-top: 0; padding-top: 0; border-top: 0; }
 .action .row-wrap { flex-wrap: nowrap; }
 .action .row-wrap input { flex: 1; }
+.action .row-wrap input.qty-input { flex: 0 0 88px; }
 .list { display: grid; gap: 8px; }
 .list-item { display: flex; align-items: center; gap: 14px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); color: var(--ink); box-shadow: var(--sh-1); transition: border-color var(--fast), box-shadow var(--fast); }
 .list-item:hover { text-decoration: none; border-color: var(--line-2); box-shadow: var(--sh-2); }
@@ -975,3 +976,92 @@ footer { margin-top: 128px; border-top: 1px solid var(--line); }
   .chip-live::before, .chip-upcoming::before, .chip-paused::before, .chip-soldout::before, .chip-unknown::before { forced-color-adjust: none; background: CanvasText; }
   .chip-live::before { animation: none; box-shadow: none; }
 }
+
+/* ---------------------------------------------------------------------
+   Mint receipt (receipt.js): a paper receipt with share actions
+   --------------------------------------------------------------------- */
+.receipt-dialog { width: min(94vw, 440px); padding: 0; overflow: auto; }
+.receipt { padding: 20px 22px 18px; background: var(--surface); }
+.receipt-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.receipt-media { height: min(300px, 34vh); aspect-ratio: 1 / 1; margin: 12px auto 14px; border-radius: var(--r-lg); border: 1px solid var(--line); }
+.receipt h3 { text-align: center; font: 400 1.625rem/1.15 var(--serif); letter-spacing: -0.015em; overflow-wrap: anywhere; }
+.receipt-ids { text-align: center; margin-top: 4px; font: 500 0.9375rem/1.4 var(--mono); color: var(--ink-2); }
+.receipt-lines { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin-top: 14px; padding-top: 12px; border-top: 2px dashed var(--line); font-size: 0.875rem; }
+.receipt-lines dt { color: var(--ink-3); }
+.receipt-lines dd { text-align: right; font-family: var(--mono); font-size: 0.8125rem; overflow-wrap: anywhere; }
+.receipt-lines dt:first-of-type, .receipt-lines dd:first-of-type { font-weight: 600; color: var(--ink); }
+.receipt-foot { display: flex; justify-content: space-between; margin-top: 14px; padding-top: 12px; border-top: 2px dashed var(--line); font: 600 0.6875rem/1 var(--sans); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); }
+.receipt-share { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 16px 22px 20px; background: var(--sunken); border-top: 1px solid var(--line); }
+.receipt-share .status { grid-column: 1 / -1; margin: 0; }
+.receipt-share .status:empty { display: none; }
+.btn-share { color: #fff; font-weight: 600; }
+.btn-share:hover:not(:disabled) { color: #fff; filter: brightness(1.12); }
+.btn-x { background: #0f1419; }
+.btn-tg { background: #1b6fa3; }
+
+/* ---------------------------------------------------------------------
+   My NFTs (mynfts.html)
+   --------------------------------------------------------------------- */
+.my-lookup { flex: 1 1 340px; max-width: 460px; justify-content: flex-end; }
+.my-lookup input { flex: 1; min-width: 0; }
+.my-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 36px; margin-bottom: 22px; padding: 18px 22px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-xl); box-shadow: var(--sh-1); }
+.my-summary .stat b { display: block; font: 400 2rem/1 var(--serif); letter-spacing: -0.02em; }
+.my-summary .stat b.mono { font: 500 1.0625rem/1.9 var(--mono); }
+.my-summary .stat span { display: block; margin-top: 6px; font: 500 0.8125rem/1.3 var(--sans); color: var(--ink-3); }
+.my-share { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+.my-progress { margin-bottom: 18px; }
+.my-group { margin-top: 30px; }
+.my-group-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; }
+.my-group-title { display: flex; align-items: center; gap: 12px; min-width: 0; color: var(--ink); }
+.my-group-title:hover { text-decoration: none; }
+.my-group-title:hover b { text-decoration: underline; }
+.my-group-title > span { display: grid; gap: 2px; min-width: 0; }
+.my-group-title b { font: 600 1.0625rem/1.3 var(--sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.my-group-title .media { flex: none; width: 44px; height: 44px; border-radius: var(--r); border: 1px solid var(--line); }
+.my-group-title .media::before { font-size: 0.9375rem; }
+.my-group > p { margin-top: 10px; }
+.my-connect { justify-content: center; margin-top: 16px; }
+a.nft-card:hover { text-decoration: none; }
+
+/* ---------------------------------------------------------------------
+   Rarity viewer (collection page)
+   --------------------------------------------------------------------- */
+.rar-progress { margin-bottom: 12px; }
+.rar-layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 24px; align-items: start; margin-top: 8px; }
+.rar-traits { position: sticky; top: 84px; display: grid; gap: 8px; max-height: calc(100vh - 110px); overflow: auto; padding-right: 4px; }
+.rar-type { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); }
+.rar-type summary { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 12px; font: 600 0.875rem/1.3 var(--sans); cursor: pointer; list-style: none; }
+.rar-type summary::-webkit-details-marker { display: none; }
+.rar-type summary::after { content: "+"; color: var(--ink-3); font-weight: 400; }
+.rar-type[open] summary::after { content: "–"; }
+.rar-n { margin-left: auto; font: 500 0.75rem var(--mono); color: var(--ink-3); }
+.rar-values { display: grid; gap: 4px; padding: 0 8px 10px; }
+.rar-val { display: flex; justify-content: space-between; gap: 10px; width: 100%; padding: 6px 8px; border: 1px solid transparent; border-radius: var(--r); background: none; color: var(--ink-2); font: 500 0.8125rem/1.3 var(--sans); text-align: left; cursor: pointer; }
+.rar-val:hover { background: var(--sunken); color: var(--ink); }
+.rar-val.is-on { background: var(--navy); border-color: var(--navy); color: #fff; }
+.rar-v { min-width: 0; overflow-wrap: anywhere; }
+.rar-pct { flex: none; font: 500 0.75rem var(--mono); opacity: 0.85; }
+.rar-card { position: relative; }
+.rar-rank { font: 600 0.78125rem var(--sans); color: var(--navy); }
+.rar-tag { position: absolute; top: 8px; left: 8px; padding: 2px 8px; border-radius: var(--r-pill); background: rgba(255, 255, 255, 0.92); border: 1px solid var(--line); font: 600 0.6875rem/1.4 var(--sans); color: var(--ink-2); }
+.attrs .attr-rank dd { color: var(--navy); font-weight: 600; }
+@media (max-width: 860px) {
+  .rar-layout { grid-template-columns: 1fr; }
+  .rar-traits { position: static; max-height: none; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+}
+
+/* ---------------------------------------------------------------------
+   60-second launch (Creator Studio, generative builder)
+   --------------------------------------------------------------------- */
+.quick-launch { display: grid; gap: 14px; margin-top: 6px; padding: 18px; border: 1px solid var(--navy); border-radius: var(--r-xl); background: linear-gradient(180deg, #f3f3fb 0%, var(--surface) 70%); box-shadow: 0 0 0 4px rgba(12, 12, 79, 0.05); }
+.quick-head { display: grid; gap: 4px; }
+.quick-head b { font: 600 1.0625rem/1.3 var(--sans); }
+.quick-steps { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; counter-reset: qs; }
+.quick-steps li { position: relative; padding-left: 30px; color: var(--ink-3); counter-increment: qs; }
+.quick-steps li::before { content: counter(qs); position: absolute; left: 0; top: -1px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; border: 1px solid var(--line-2); font: 600 0.6875rem/1 var(--sans); background: var(--surface); }
+.quick-steps li.is-active { color: var(--ink); font-weight: 600; }
+.quick-steps li.is-active::before { border-color: var(--navy); color: var(--navy); box-shadow: 0 0 0 3px rgba(12, 12, 79, 0.12); }
+.quick-steps li.is-done { color: var(--ink-2); }
+.quick-steps li.is-done::before { content: "✓"; background: var(--navy); border-color: var(--navy); color: #fff; }
+.quick-steps li.is-error { color: var(--err); }
+.quick-steps li.is-error::before { content: "!"; background: var(--err); border-color: var(--err); color: #fff; }

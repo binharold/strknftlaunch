@@ -6,7 +6,8 @@
   const { $, el } = LP;
 
   const PAGE = 50;
-  const st = { platform: null, next: -1, rows: [], loading: false };
+  // f: the registry being administered (v2 and the legacy v1 factory can both be live).
+  const st = { f: LP.factory, platform: null, next: -1, rows: [], loading: false, gen: 0 };
   const val = (id) => String($(id).value || "").trim();
 
   function banner(kind, title, text) {
@@ -17,10 +18,10 @@
   const isOwner = () => !!(LP.wallet.account && st.platform && LP.sameAddr(LP.wallet.account, st.platform.owner));
   const fail = (id, text) => LP.setStatus($(id), text, "err");
 
-  async function act(statusId, title, rows, entry_point, calldata, opts) {
+  async function act(statusId, title, rows, entry_point, calldata, opts, target = st.f) {
     if (!isOwner()) return fail(statusId, "Only the platform owner can do this.");
-    if (!(await LP.confirmDialog(title, rows, opts))) return false;
-    const r = await LP.runTx([{ contract_address: LP.factory, entry_point, calldata }], $(statusId));
+    if (!(await LP.confirmDialog(title, [["Factory", `${LP.factoryVersion(target) === 2 ? "v2" : "v1"} · ${LP.short(target)}`], ...rows], opts))) return false;
+    const r = await LP.runTx([{ contract_address: target, entry_point, calldata }], $(statusId));
     if (r) await loadPlatform();
     return !!r;
   }
@@ -30,14 +31,14 @@
   // ------------------------------------------------------------------
   async function loadPlatform() {
     try {
-      st.platform = await LP.loadPlatform();
+      st.platform = await LP.loadPlatform(st.f);
     } catch (_) {
       banner("warn", "Network unreachable", "Starknet could not be reached. Please reload in a moment.");
       return;
     }
     const p = st.platform;
     const rows = [
-      ["Factory", el("span", { className: "addr-cell" }, el("span", { text: LP.factory }), LP.copyButton(LP.factory))],
+      ["Factory", el("span", { className: "addr-cell" }, el("span", { text: st.f }), LP.copyButton(st.f))],
       ["Owner", el("span", { className: "addr-cell" }, el("span", { text: p.owner }), LP.copyButton(p.owner))],
       ["Treasury", el("span", { className: "addr-cell" }, el("span", { text: p.treasury }), LP.copyButton(p.treasury))],
       ["Fee (new collections)", LP.fmtBps(p.feeBps)],
@@ -80,7 +81,7 @@
     $("treasuryBtn").addEventListener("click", () => {
       const a = val("treasuryInput");
       if (!LP.isAddress(a)) return fail("treasuryStatus", "Not a valid Starknet address.");
-      if (LP.sameAddr(a, LP.paymentToken) || LP.sameAddr(a, LP.factory)) return fail("treasuryStatus", "This address cannot receive fees.");
+      if (LP.sameAddr(a, LP.paymentToken) || LP.factories.some((f) => LP.sameAddr(a, f))) return fail("treasuryStatus", "This address cannot receive fees.");
       act("treasuryStatus", "Change the platform treasury?", [["New treasury", LP.addr64(a)]], "set_platform_treasury", [LP.addr64(a)],
         { note: "All future platform fees go to this address. Double-check it." });
     });
@@ -99,14 +100,14 @@
       const next = !entry.verified;
       const ok = await act(statusId, next ? "Verify this collection?" : "Remove the verified badge?", [["Collection", name], ["Address", entry.collection]],
         "set_verified", [entry.collection, next ? "0x1" : "0x0"],
-        next ? { note: "Only verify after confirming the creator's identity on their official channels." } : {});
+        next ? { note: "Only verify after confirming the creator's identity on their official channels." } : {}, entry.factory || st.f);
       if (ok) { entry.verified = next; after(); }
     });
     hide.addEventListener("click", async () => {
       const next = !entry.hidden;
       const ok = await act(statusId, next ? "Remove from the site?" : "Restore on the site?", [["Collection", name], ["Address", entry.collection]],
         "set_hidden", [entry.collection, next ? "0x1" : "0x0"],
-        next ? { danger: true, note: "The collection disappears from lists and minting through this site is disabled.", okText: "Remove" } : {});
+        next ? { danger: true, note: "The collection disappears from lists and minting through this site is disabled.", okText: "Remove" } : {}, entry.factory || st.f);
       if (ok) { entry.hidden = next; after(); }
     });
     const owner = isOwner();
@@ -158,18 +159,20 @@
   async function loadMore() {
     if (st.loading || st.next < 0) return;
     st.loading = true;
+    const gen = st.gen;
     renderRows();
     try {
       const end = st.next;
       const start = Math.max(0, end - PAGE + 1);
-      const entries = (await LP.loadEntries(start, end - start + 1)).reverse();
+      const entries = (await LP.loadEntries(start, end - start + 1, st.f)).reverse();
       const details = await LP.loadCollections(entries.map((e) => e.collection));
+      if (gen !== st.gen) return;
       entries.forEach((entry, k) => st.rows.push({ entry, info: details[k] ? details[k].info : null, name: details[k] ? details[k].name : "" }));
       st.next = start - 1;
     } catch (_) {
       fail("rowStatus", "Starknet could not be reached.");
     } finally {
-      st.loading = false;
+      if (gen === st.gen) st.loading = false;
     }
     renderRows();
   }
@@ -180,6 +183,25 @@
     bindSettings();
     LP.onWallet(() => { renderAccess(); renderRows(); });
     $("moreBtn").addEventListener("click", loadMore);
+    const sel = $("factorySelect");
+    if (sel && LP.factories.length > 1) {
+      sel.replaceChildren(...LP.factories.map((f) => el("option", { value: f, text: `${LP.factoryVersion(f) === 2 ? "v2 (new launches)" : "v1 (legacy)"} · ${LP.short(f)}` })));
+      sel.value = st.f;
+      $("factoryPick").hidden = false;
+      sel.addEventListener("change", async () => {
+        st.f = LP.factories.find((f) => f === sel.value) || LP.factory;
+        st.gen++;
+        st.rows = [];
+        st.next = -1;
+        st.loading = false;
+        renderRows();
+        await openRegistry();
+      });
+    }
+    await openRegistry();
+  }
+
+  async function openRegistry() {
     await loadPlatform();
     if (st.platform) { st.next = st.platform.count - 1; await loadMore(); }
   }

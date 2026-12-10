@@ -12,7 +12,7 @@
   const home = {
     platform: null,
     queue: [],        // registry entries not yet detailed (newest first)
-    nextIndex: -1,    // next registry index to read (descending); -1 = done
+    regs: [],         // per registry, newest first: { address, next } (next index to read, descending; -1 = done)
     rows: [],         // detailed, not hidden: { entry, info, name, symbol, contractUri }
     featured: [],
     filter: "all",
@@ -30,19 +30,23 @@
   // ------------------------------------------------------------------
   // Data
   // ------------------------------------------------------------------
+  // The v2 registry is read first: all its collections are newer than the legacy v1 ones.
+  const nextReg = () => home.regs.find((r) => r.next >= 0);
+
   async function refillQueue() {
-    if (home.nextIndex < 0) return;
-    const end = home.nextIndex;
+    const reg = nextReg();
+    if (!reg) return;
+    const end = reg.next;
     const start = Math.max(0, end - REG_CHUNK + 1);
-    const entries = await LP.loadEntries(start, end - start + 1);
-    home.nextIndex = start - 1;
+    const entries = await LP.loadEntries(start, end - start + 1, reg.address);
+    reg.next = start - 1;
     entries.reverse();
     for (const e of entries) if (!e.hidden) home.queue.push(e);
   }
 
   /** Reads details for the next batch of queued collections. Returns false when nothing is left. */
   async function loadNextBatch() {
-    while (home.queue.length < DETAIL_BATCH && home.nextIndex >= 0) await refillQueue();
+    while (home.queue.length < DETAIL_BATCH && nextReg()) await refillQueue();
     if (!home.queue.length) return false;
     const batch = home.queue.splice(0, DETAIL_BATCH);
     const details = await LP.loadCollections(batch.map((e) => e.collection));
@@ -57,7 +61,7 @@
     return true;
   }
 
-  const hasMore = () => home.queue.length > 0 || home.nextIndex >= 0;
+  const hasMore = () => home.queue.length > 0 || !!nextReg();
 
   function matches(row) {
     if (home.verifiedOnly && !row.entry.verified) return false;
@@ -238,11 +242,13 @@
   // ------------------------------------------------------------------
   async function loadPlatform() {
     try {
-      home.platform = await LP.loadPlatform();
+      const platforms = await LP.loadPlatforms();
+      home.regs = platforms.map((p) => ({ address: p.address, next: p.count - 1 }));
+      // Stats: every registry's collections; fee: the factory new collections launch on.
+      home.platform = { ...platforms[0], count: platforms.reduce((n, p) => n + p.count, 0) };
       $("statCount").textContent = home.platform.count.toLocaleString("en-US");
       $("statFee").textContent = LP.fmtBps(home.platform.feeBps);
       $("ruleFee").textContent = LP.fmtBps(home.platform.feeBps) + " for new collections";
-      home.nextIndex = home.platform.count - 1;
       home.error = false;
     } catch (e) {
       console.warn("platform read failed", e);

@@ -8,7 +8,7 @@
   const { $, el } = LP;
 
   const address = LP.isAddress(LP.getParam("c")) ? LP.addr64(LP.getParam("c")) : "";
-  const st = { entry: null, info: null, name: "", contractUri: "", hiddenUri: "", baseUri: "", royalty: null, profile: null, loadedFor: "" };
+  const st = { entry: null, info: null, name: "", contractUri: "", hiddenUri: "", baseUri: "", royalty: null, profile: null, trust: null, loadedFor: "" };
 
   const val = (id) => String($(id).value || "").trim();
 
@@ -33,9 +33,15 @@
     msg("Loading your collections…");
     try {
       const account = LP.wallet.account;
-      const n = LP.num((await LP.call(LP.factory, LP.SEL.creator_collection_count, [account]))[0]);
-      const idx = Array.from({ length: Math.min(n, 200) }, (_, k) => n - 1 - k);
-      const res = await LP.rpcMany("starknet_call", idx.map((k) => LP.callReq(LP.factory, LP.SEL.creator_collection_at, [account, LP.toHex(k)])));
+      // Every registry (v2 first, then the legacy v1 factory), newest first in each.
+      const counts = await LP.rpcMany("starknet_call", LP.factories.map((f) => LP.callReq(f, LP.SEL.creator_collection_count, [account])));
+      if (counts.some((r) => !r || !r.result)) throw new Error("read failed");
+      const reqs = [];
+      LP.factories.forEach((f, j) => {
+        const n = LP.num(counts[j].result[0]);
+        for (let k = n - 1; k >= 0 && reqs.length < 200; k--) reqs.push(LP.callReq(f, LP.SEL.creator_collection_at, [account, LP.toHex(k)]));
+      });
+      const res = await LP.rpcMany("starknet_call", reqs);
       const addrs = res.filter((r) => r && r.result).map((r) => LP.addr64(r.result[0]));
       const details = await LP.loadCollections(addrs);
       if (account !== LP.wallet.account) return;
@@ -72,6 +78,7 @@
       LP.callReq(address, LP.SEL.royalty_info, ["0x1", "0x0", "0x2710", "0x0"]),
     ]);
     Object.assign(st, { info: d.info, name: d.name, contractUri: d.contractUri });
+    st.trust = LP.isV2(d.info) ? await LP.loadTrust(address) : null;
     st.hiddenUri = res[0] && res[0].result ? LP.decodeByteArray(res[0].result) || "" : "";
     st.baseUri = res[1] && res[1].result ? LP.decodeByteArray(res[1].result) || "" : "";
     st.royalty = res[2] && res[2].result && res[2].result.length >= 2
@@ -95,6 +102,11 @@
     $("royaltyPct").value = String((st.royalty ? st.royalty.bps : i.royaltyBps) / 100);
     $("hiddenInput").value = st.hiddenUri;
     $("revealInput").value = st.baseUri;
+    if (!st.baseUri && st.trust && st.trust.commitment) {
+      // The folder locked at launch, if it was created on this device.
+      try { $("revealInput").value = localStorage.getItem("lp_lock_" + address) || ""; } catch (_) {}
+    }
+    if (!$("reserveTo").value) $("reserveTo").value = LP.wallet.account || i.owner;
     if (i.mintStart) {
       const dt = new Date(i.mintStart * 1000);
       const pad = (x) => String(x).padStart(2, "0");
@@ -125,15 +137,19 @@
       ["Platform fee", LP.fmtBps(i.feeBps) + " (fixed at launch)"],
       ["Royalty", LP.fmtBps(st.royalty ? st.royalty.bps : i.royaltyBps)],
       ["Mint start", i.mintStart ? LP.fmtDate(i.mintStart) : "At launch"],
+      ...LP.trustRows(st.trust, i),
     ];
     $("overview").replaceChildren(...rows.flatMap(([k, v]) => [el("dt", { text: k }), v instanceof Node ? el("dd", null, v) : el("dd", { text: v })]));
     $("saleState").textContent = LP.STATUS_LABEL[status] + (i.saleActive ? "" : " (paused by you)");
     $("pauseBtn").hidden = !i.saleActive;
     $("resumeBtn").hidden = i.saleActive;
     $("supplyHint").textContent = `Minted so far: ${i.minted}. The new max supply must be at least that and below ${i.supply}.`;
+    const t = st.trust;
     $("metaState").textContent = i.frozen
       ? "Revealed and frozen forever. Token metadata can no longer change."
-      : i.revealed ? "Revealed. You can still fix the folder, then freeze." : "Hidden: every NFT shows the placeholder until you reveal.";
+      : i.revealed
+        ? (t && t.autoFreezeAt ? `Revealed. It freezes automatically on ${LP.fmtDate(t.autoFreezeAt)}; until then you can fix the folder or freeze now.` : "Revealed. You can still fix the folder, then freeze.")
+        : t && t.commitment ? "Hidden. The reveal is locked to the metadata folder you committed at launch." : "Hidden: every NFT shows the placeholder until you reveal.";
 
     const owner = isOwner();
     const frozen = i.frozen;
@@ -141,7 +157,14 @@
       if (n.id === "testHiddenManageBtn" || n.id === "testRevealManageBtn") return;
       n.disabled = !owner;
     });
-    $("firstMintBox").hidden = !owner;
+    // v2: the owner's own mints come from the declared reserve, so the paid first mint is replaced by it.
+    $("firstMintBox").hidden = !owner || !!t;
+    $("reserveBox").hidden = !owner || !t || !t.reserve;
+    if (t && t.reserve) {
+      const left = t.reserve - t.reserveMinted;
+      $("reserveLeft").textContent = `· ${left} of ${t.reserve} left`;
+      $("reserveBtn").disabled = !owner || left <= 0 || i.minted >= i.supply;
+    }
     if (owner) {
       const first = firstMintBlocker();
       $("firstMintBtn").disabled = !!first;
@@ -190,7 +213,7 @@
     if (!LP.isAddress(a)) return "Royalty receiver: not a valid address.";
     if (LP.sameAddr(a, address)) return "Royalty receiver cannot be the collection contract itself.";
     if (LP.sameAddr(a, LP.paymentToken)) return `Royalty receiver cannot be the ${LP.symbol} token contract.`;
-    if (LP.sameAddr(a, LP.factory)) return "Royalty receiver cannot be the launchpad factory.";
+    if (LP.factories.some((f) => LP.sameAddr(a, f))) return "Royalty receiver cannot be the launchpad factory.";
     return "";
   }
 
@@ -286,6 +309,7 @@
       try { p = LP.parseUnits(val("priceInput")); } catch (e) { return fail("priceStatus", e.message); }
       if (p <= 0n) return fail("priceStatus", "The price cannot be 0: free mints are not possible.");
       if (p < LP.MIN_PRICE) return fail("priceStatus", `The price cannot be below ${LP.MIN_PRICE_TEXT} ${LP.symbol}.`);
+      if (st.trust && st.trust.priceLocked && p > st.info.price) return fail("priceStatus", "Price lock: public minting has started, so the price can only go down.");
       const fee = (p * BigInt(st.info.feeBps)) / 10000n;
       act("priceStatus", "Change the price?", [["Old price", LP.fmtToken(st.info.price)], ["New price", LP.fmtToken(p)], ["You receive per mint", LP.fmtToken(p - fee)]], callOf("set_mint_price", LP.u256Calldata(p)));
     });
@@ -307,7 +331,7 @@
     $("treasuryBtn").addEventListener("click", () => {
       const a = val("treasuryInput");
       if (!LP.isAddress(a)) return fail("payoutStatus", "Not a valid Starknet address.");
-      if (LP.sameAddr(a, LP.paymentToken) || LP.sameAddr(a, LP.factory) || LP.sameAddr(a, address)) return fail("payoutStatus", "This address cannot receive payouts.");
+      if (LP.sameAddr(a, LP.paymentToken) || LP.factories.some((f) => LP.sameAddr(a, f)) || LP.sameAddr(a, address)) return fail("payoutStatus", "This address cannot receive payouts.");
       act("payoutStatus", "Change the payout wallet?", [["New payout wallet", LP.addr64(a)]], callOf("set_treasury", [LP.addr64(a)]),
         { note: "Double-check the address: future mint income goes there." });
     });
@@ -326,11 +350,41 @@
       if (!uriOk(u, false)) return fail("metaStatus", "Use an ipfs://, ar:// or https:// link to a JSON file.");
       act("metaStatus", "Change the placeholder metadata?", [["New URI", u.length > 80 ? u.slice(0, 77) + "…" : u]], callOf("set_unrevealed_uri", LP.encodeByteArray(u)));
     });
-    $("revealBtn").addEventListener("click", () => {
+    $("revealBtn").addEventListener("click", async () => {
       const u = val("revealInput");
       if (!uriOk(u, true)) return fail("metaStatus", "Use an ipfs://, ar:// or https:// folder link ending with “/”.");
-      act("metaStatus", "Reveal the collection?", [["Metadata folder", u], ["Token 1 will read", u + "1"]], callOf("reveal", LP.encodeByteArray(u)),
+      const rows = [["Metadata folder", u], ["Token 1 will read", u + "1"]];
+      if (st.trust && st.trust.commitment) {
+        // The contract refuses any other folder: check before asking for a signature.
+        if ((await LP.sha256Uint(u)) !== st.trust.commitment) {
+          return fail("metaStatus", "This folder does not match the reveal locked at launch. Only the committed folder can be revealed: check for a typo or a missing “/”.");
+        }
+        rows.push(["Locked reveal", "Matches the folder committed at launch ✓"]);
+      }
+      act("metaStatus", "Reveal the collection?", rows, callOf("reveal", LP.encodeByteArray(u)),
         { note: "Check that " + u + "1 opens the right JSON before you sign." });
+    });
+    $("reserveBtn").addEventListener("click", () => {
+      const t = st.trust;
+      if (!t || !t.reserve) return fail("saleStatus", "This collection has no creator reserve.");
+      const to = val("reserveTo");
+      const q = val("reserveQty");
+      if (!LP.isAddress(to)) return fail("saleStatus", "Recipient: not a valid Starknet address.");
+      if (!/^\d{1,2}$/.test(q) || Number(q) < 1 || Number(q) > LP.LIMITS.maxPerTx) return fail("saleStatus", `Quantity: 1 to ${LP.LIMITS.maxPerTx} per transaction.`);
+      const n = Number(q);
+      const left = t.reserve - t.reserveMinted;
+      if (n > left) return fail("saleStatus", `Only ${left} left in the reserve.`);
+      if (st.info.minted + BigInt(n) > st.info.supply) return fail("saleStatus", "Not enough supply left.");
+      act("saleStatus", "Mint from the creator reserve?", [
+        ["Collection", st.name],
+        ["Quantity", String(n)],
+        ["Send to", LP.addr64(to)],
+        ["Reserve after", `${t.reserveMinted + n} of ${t.reserve} used`],
+        ["Cost", "Free (network fee only)"],
+      ], callOf("reserve_mint", [LP.addr64(to), LP.toHex(n)]), {
+        note: "Public: the collection page shows how much of the reserve is used.",
+        okText: "Mint from reserve",
+      });
     });
     $("freezeBtn").addEventListener("click", () => {
       if (val("freezeInput") !== "FREEZE") return fail("metaStatus", "Type FREEZE to confirm.");

@@ -16,6 +16,12 @@ window.LPCONFIG = {
   // Leave empty to show the site in preview mode ("Launching soon").
   factoryAddress: "0x058e6dde28cae9d047125a3878001afeaf93d8cb72100afd6edd4433e2131f58",
 
+  // LaunchpadFactoryV2 address (trust pack: locked reveal, declared creator reserve,
+  // price lock, auto-freeze). Empty = not deployed yet: everything keeps using the
+  // factory above. Once set, NEW collections launch on v2 while every collection of
+  // the factory above stays listed and mintable. See DEPLOYMENT.md, "Upgrade to v2".
+  factoryV2Address: "",
+
   // Payment token: official STRK (same address on mainnet and sepolia).
   // The site refuses to mint on any collection whose payment token is different.
   paymentToken: "0x04718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d",

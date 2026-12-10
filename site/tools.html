@@ -46,6 +46,7 @@
         <a href="index.html#explore">Explore</a>
         <a href="create.html">Launch</a>
         <a href="tools.html" aria-current="page">Tools</a>
+        <a href="mynfts.html">My NFTs</a>
         <a href="manage.html">My collections</a>
       </nav>
       <button class="btn btn-ghost btn-sm" id="walletBtn" type="button">Connect wallet</button>
@@ -224,6 +225,25 @@
           </div>
           <div class="progress gen-progress" id="genProgress" hidden><span id="genProgressFill"></span></div>
           <p class="status" id="genStatus" role="status"></p>
+          <div class="quick-launch" id="genQuickBox">
+            <div class="quick-head">
+              <span class="eyebrow">60-second launch</span>
+              <b>Generate, upload and launch in one click</b>
+              <span class="small muted">Builds the collection, pins the images and the metadata to IPFS with your Pinata key, then opens the launch form ready to sign. You only set the price.</span>
+            </div>
+            <div class="field" id="genQuickJwtBox" hidden>
+              <label for="genQuickJwt">Pinata JWT <span class="muted">(kept only in this tab)</span></label>
+              <input id="genQuickJwt" type="password" autocomplete="off" spellcheck="false" placeholder="eyJhbGciOi…">
+            </div>
+            <button class="btn btn-primary btn-lg" id="genQuickBtn" type="button">Generate, upload &amp; launch →</button>
+            <ol class="quick-steps small" id="genQuickSteps" hidden>
+              <li data-step="gen">Generate images &amp; traits</li>
+              <li data-step="img">Pin the images to IPFS</li>
+              <li data-step="meta">Pin the metadata to IPFS</li>
+              <li data-step="go">Open the launch form</li>
+            </ol>
+            <p class="status" id="genQuickStatus" role="status"></p>
+          </div>
         </div>
 
         <aside class="sticky gen-side">
