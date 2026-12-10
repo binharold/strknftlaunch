@@ -119,7 +119,7 @@
     $("pageLink").href = "collection.html?c=" + address;
     const rows = [
       ["Contract", el("span", { className: "addr-cell" }, el("span", { text: address }), LP.copyButton(address))],
-      ["Owner", i.owner],
+      ["Owner", el("span", { className: "addr-cell" }, el("span", { text: i.owner }), LP.copyButton(i.owner))],
       ["Minted", `${i.minted} / ${i.supply}`],
       ["Price", LP.fmtToken(i.price)],
       ["Platform fee", LP.fmtBps(i.feeBps) + " (fixed at launch)"],

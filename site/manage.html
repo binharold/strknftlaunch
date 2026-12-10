@@ -8,11 +8,13 @@
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="robots" content="noindex">
   <title>My collections — StarkQuanta</title>
-  <meta name="theme-color" content="#05060b">
+  <meta name="theme-color" content="#f7f6f3">
   <link rel="icon" href="favicon.ico" sizes="48x48">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
+  <link rel="preload" href="assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/newsreader-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -76,7 +78,7 @@
           <h3>Sale</h3>
           <p class="panel-sub">Pausing stops new mints immediately. Existing NFTs are not affected.</p>
           <div class="action">
-            <span class="label">Status: <span id="saleState" class="mono"></span></span>
+            <span class="label">Status: <span id="saleState"></span></span>
             <div class="row-wrap"><button class="btn btn-ghost" id="pauseBtn" type="button">Pause sale</button><button class="btn btn-ghost" id="resumeBtn" type="button">Resume sale</button></div>
           </div>
           <div class="action">

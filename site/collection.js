@@ -70,8 +70,9 @@
     $("cName").textContent = st.name || "Untitled collection";
     document.title = `${st.name || "Collection"} — ${LP.platformName}`;
     if (!st.entry.hidden) seoIndexable(st.name);
-    const chips = [LP.trustChip(st.entry)];
-    if (st.symbol) chips.push(LP.chip(st.symbol));
+    $("cTrust").replaceChildren(LP.trustChip(st.entry));
+    const chips = [];
+    if (st.symbol) chips.push(el("span", { className: "symbol", text: st.symbol }));
     chips.push(el("span", { className: "small muted" }, "by ",
       el("a", { className: "mono", href: LP.explorerContract(st.entry.creator), target: "_blank", rel: "noopener noreferrer", text: LP.short(st.entry.creator) })));
     $("cChips").replaceChildren(...chips);
@@ -196,6 +197,7 @@
     const chip = $("saleChip");
     chip.className = "chip chip-" + status;
     chip.textContent = LP.STATUS_LABEL[status];
+    chip.hidden = !!st.blocked;
 
     if (i) {
       $("price").textContent = LP.fmtToken(i.price);
@@ -209,9 +211,9 @@
     if (st.qty > mq && mq > 0) st.qty = mq;
     if (st.qty < 1) st.qty = 1;
     $("qty").textContent = String(st.qty);
-    $("qtyMinus").disabled = st.qty <= 1 || !!st.busy;
-    $("qtyPlus").disabled = st.qty >= mq || !!st.busy;
-    if ($("qtyMax")) $("qtyMax").disabled = st.qty >= mq || mq <= 1 || !!st.busy;
+    $("qtyMinus").disabled = st.qty <= 1 || !!st.busy || !!st.blocked;
+    $("qtyPlus").disabled = st.qty >= mq || !!st.busy || !!st.blocked;
+    if ($("qtyMax")) $("qtyMax").disabled = st.qty >= mq || mq <= 1 || !!st.busy || !!st.blocked;
 
     if (i) {
       const total = i.price * BigInt(st.qty);
@@ -652,6 +654,7 @@
       banner("warn", "!", "Unverified collection",
         "Anyone can launch on this platform. This collection has not been verified: anyone can copy a name or artwork. Confirm this contract address on the creator's official channels before minting.");
     }
+    document.querySelector(".mint-head").prepend(LP.trustChip(st.entry));
 
     $("mintBtn").addEventListener("click", onMintClick);
     $("qtyMinus").addEventListener("click", () => { st.qty = Math.max(1, st.qty - 1); render(); });

@@ -22,11 +22,13 @@
   <meta name="twitter:description" content="Mint this NFT collection on Starknet with STRK. Paid mints only, settled straight to the creator in one transaction.">
   <meta name="twitter:image" content="https://starkquanta.com/assets/og-image.jpg">
   <meta name="twitter:image:alt" content="StarkQuanta — NFT launchpad on Starknet">
-  <meta name="theme-color" content="#05060b">
+  <meta name="theme-color" content="#f7f6f3">
   <link rel="icon" href="favicon.ico" sizes="48x48">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
+  <link rel="preload" href="assets/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="assets/fonts/newsreader-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -55,6 +57,7 @@
       <div class="profile-head">
         <div class="media avatar" id="avatarMedia"><img id="avatarImg" alt=""></div>
         <div class="profile-title">
+          <div class="profile-trust" id="cTrust"></div>
           <h1 id="cName">Loading…</h1>
           <div class="row-wrap" id="cChips"></div>
         </div>
@@ -71,7 +74,7 @@
         <div>
           <div class="media preview-media" id="previewMedia"><img id="previewImg" alt=""></div>
         </div>
-        <aside class="panel mint-panel hud" aria-label="Mint">
+        <aside class="panel mint-panel" aria-label="Mint">
           <div class="mint-head">
             <span id="saleChip" class="chip">—</span>
             <span class="countdown" id="countdown" hidden></span>
@@ -118,10 +121,10 @@
         </div>
         <div class="panel">
           <h2>Before you mint</h2>
-          <ul class="steps">
-            <li><span class="num">01</span><div><b>Check the badge</b>Unverified collections were not checked by the platform. Confirm the contract address on the creator's official channels.</div></li>
-            <li><span class="num">02</span><div><b>Paid mint only</b>Nobody, including the creator, can mint for free. The price and the split are shown above.</div></li>
-            <li><span class="num">03</span><div><b>Artwork may be hidden</b>Until the reveal, every NFT shows the same placeholder. Metadata can be frozen forever afterwards.</div></li>
+          <ul class="steps counted">
+            <li><span class="num" aria-hidden="true"></span><div><b>Check the badge</b>Unverified collections were not checked by the platform. Confirm the contract address on the creator's official channels.</div></li>
+            <li><span class="num" aria-hidden="true"></span><div><b>Paid mint only</b>Nobody, including the creator, can mint for free. The price and the split are shown above.</div></li>
+            <li><span class="num" aria-hidden="true"></span><div><b>Artwork may be hidden</b>Until the reveal, every NFT shows the same placeholder. Metadata can be frozen forever afterwards.</div></li>
           </ul>
         </div>
       </div>

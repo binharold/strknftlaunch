@@ -38,12 +38,12 @@
     const p = st.platform;
     const rows = [
       ["Factory", el("span", { className: "addr-cell" }, el("span", { text: LP.factory }), LP.copyButton(LP.factory))],
-      ["Owner", p.owner],
-      ["Treasury", p.treasury],
+      ["Owner", el("span", { className: "addr-cell" }, el("span", { text: p.owner }), LP.copyButton(p.owner))],
+      ["Treasury", el("span", { className: "addr-cell" }, el("span", { text: p.treasury }), LP.copyButton(p.treasury))],
       ["Fee (new collections)", LP.fmtBps(p.feeBps)],
       ["Maximum fee", LP.fmtBps(p.maxFeeBps)],
-      ["Payment token", p.token + (LP.sameAddr(p.token, LP.paymentToken) ? " (STRK ✓)" : " (does not match config!)")],
-      ["Collection class", p.classHash],
+      ["Payment token", el("span", { className: "mono", text: p.token + (LP.sameAddr(p.token, LP.paymentToken) ? " (STRK ✓)" : " (does not match config!)") })],
+      ["Collection class", el("span", { className: "mono", text: p.classHash })],
       ["Collections", String(p.count)],
       ["New launches", p.paused ? "Paused" : "Allowed"],
     ];
@@ -142,10 +142,10 @@
     $("rows").replaceChildren(...st.rows.map((r) => {
       const status = r.info ? LP.statusOf(r.info) : "unknown";
       return el("tr", null,
-        el("td", { className: "mono", text: String(r.entry.index) }),
+        el("td", { className: "num", text: String(r.entry.index) }),
         el("td", null, el("a", { href: "collection.html?c=" + r.entry.collection, text: r.name || LP.short(r.entry.collection) })),
         el("td", null, el("a", { className: "mono", href: LP.explorerContract(r.entry.creator), target: "_blank", rel: "noopener noreferrer", text: LP.short(r.entry.creator) })),
-        el("td", { className: "mono", text: r.info ? `${r.info.minted} / ${r.info.supply}` : "—" }),
+        el("td", { className: "num", text: r.info ? `${r.info.minted} / ${r.info.supply}` : "—" }),
         el("td", null, LP.chip(LP.STATUS_LABEL[status], status)),
         el("td", null, LP.trustChip(r.entry)),
         el("td", null, flagButtons(r.entry, r.name, "rowStatus", renderRows)));

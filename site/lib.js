@@ -931,7 +931,7 @@
   function confirmDialog(title, rows, opts = {}) {
     return new Promise((resolve) => {
       const list = el("dl", { className: "kv" });
-      for (const [k, v] of rows) list.append(el("dt", { text: k }), el("dd", { text: v }));
+      for (const [k, v] of rows) list.append(el("dt", { text: k }), el("dd", { text: v, className: /^0x[0-9a-f]+$/i.test(v) ? "mono" : null }));
       const ok = el("button", { type: "button", className: "btn " + (opts.danger ? "btn-danger" : "btn-primary"), text: opts.okText || "Confirm in wallet" });
       const cancel = el("button", { type: "button", className: "btn btn-ghost", text: "Cancel" });
       const d = el("dialog", { className: "dialog" },
@@ -955,7 +955,7 @@
   function trustChip(entry) {
     if (!entry) return null;
     if (entry.hidden) return chip("Removed", "danger");
-    return entry.verified ? chip("✓ Verified", "verified") : chip("Unverified", "warn");
+    return entry.verified ? chip("Verified", "verified") : chip("Unverified", "warn");
   }
 
   async function copyText(value) {

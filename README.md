@@ -13,7 +13,7 @@ Launch ERC-721 collections in minutes with no code and no approval queue — pai
   <img src="https://img.shields.io/badge/Starknet-Cairo%202.22-ec796b?style=for-the-badge" alt="Starknet Cairo 2.22" />
   <img src="https://img.shields.io/badge/OpenZeppelin-4.0.1-38bdf8?style=for-the-badge" alt="OpenZeppelin Cairo 4.0.1" />
   <img src="https://img.shields.io/badge/Foundry%20Tests-105%20Passing-34d399?style=for-the-badge" alt="105 Foundry Tests" />
-  <img src="https://img.shields.io/badge/E2E%20Checks-185%20Passing-34d399?style=for-the-badge" alt="185 E2E Checks" />
+  <img src="https://img.shields.io/badge/E2E%20Checks-194%20Passing-34d399?style=for-the-badge" alt="194 E2E Checks" />
   <img src="https://img.shields.io/badge/Frontend-Zero%20Dependencies-0d1118?style=for-the-badge" alt="Zero Dependencies" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-0d1118?style=for-the-badge" alt="MIT License" /></a>
 </p>
@@ -198,7 +198,7 @@ site/                       Static frontend published directly to GitHub Pages
   tools.html / tools.js     Creator Studio page (generative.js: Generative Layer Builder)
   404.html, robots.txt,     Custom fallback, search indexing & PWA manifest
   sitemap.xml, *.webmanifest
-  assets/                   Self-hosted WOFF2 fonts, favicon, grain & OG cover
+  assets/                   Self-hosted WOFF2 fonts, favicon & OG cover
 dev-tests/                  Playwright + starknet.js end-to-end test suite
 previews/                   Hero banner and UI screenshots
 .github/workflows/          pages.yml (GitHub Pages mirror) and cloudflare-pages.yml (starkquanta.com)
@@ -211,4 +211,4 @@ LICENSE                     MIT
 
 - **License:** [MIT](LICENSE)
 - **Smart Contracts:** OpenZeppelin Contracts for Cairo `4.0.1`
-- **Typography:** Space Grotesk, Plus Jakarta Sans, and JetBrains Mono (SIL Open Font License 1.1, self-hosted in `site/assets/fonts`)
+- **Typography:** Newsreader, Inter, and JetBrains Mono (SIL Open Font License 1.1, self-hosted in `site/assets/fonts`)

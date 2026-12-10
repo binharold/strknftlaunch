@@ -413,7 +413,7 @@ async function connectWallet(page) {
 
 const text = (page, sel) => page.locator(sel).first().innerText();
 const shot = async (page, name) => {
-  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" })); // html has scroll-behavior: smooth
   await page.waitForTimeout(150);
   await page.screenshot({ path: path.join(SHOTS, name + ".png"), fullPage: false });
   // FULL=1 also saves full-page captures for design review.
@@ -459,7 +459,14 @@ const browser = await chromium.launch();
   const supCard = page.locator("#grid .c-card", { hasText: "Superposed" });
   check((await supCard.locator(".chip-verified").count()) === 1, "B6 verified badge on verified collection");
   const catCard = page.locator("#grid .c-card", { hasText: "Cyber Cats" });
-  check((await catCard.locator(".chip-warn").innerText()).includes("Unverified"), "B7 red Unverified chip");
+  check((await catCard.locator(".chip-warn").innerText()).includes("Unverified"), "B7 amber Unverified chip");
+  const seals = await page.evaluate(() => {
+    const lum = (c) => { const [r, g, b] = c.match(/[\d.]+/g).slice(0, 3).map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+    const v = document.querySelector("#grid .chip-verified"), w = document.querySelector("#grid .chip-warn");
+    const lv = lum(getComputedStyle(v).backgroundColor), lw = lum(getComputedStyle(w).backgroundColor);
+    return { texts: [v.textContent, w.textContent].join(), ratio: (Math.max(lv, lw) + 0.05) / (Math.min(lv, lw) + 0.05) };
+  });
+  check(seals.texts === "Verified,Unverified" && seals.ratio >= 3, `B27 Verified and Unverified seals differ in lightness, not only hue (${seals.ratio.toFixed(1)}:1), plain-text labels: ${seals.texts}`);
   check((await catCard.locator(".countdown").innerText()).startsWith("Starts in 01:00:0") || (await catCard.locator(".countdown").innerText()).startsWith("Starts in 00:59:"), "B8 upcoming countdown from chain time");
   check((await supCard.locator(".c-meta").innerText()).includes("44 STRK") && (await supCard.locator(".c-meta").innerText()).includes("3 / 512"), "B9 price and minted on card");
   check((await page.locator("#featuredSection").isVisible()) && (await text(page, "#featuredGrid h3")) === "Superposed", "B10 featured strip shows configured collection");
@@ -500,6 +507,26 @@ const browser = await chromium.launch();
   check(page.errors.length === 0, "B22 no console errors on home " + page.errors.join(" | "));
   check((await page.locator('a[href*="create.html?"]').count()) === 0 && !(await page.content()).includes("Launch Genesis Preset"), "B24 home: no copy-ready Genesis preset launch link");
   check((await text(page, "#genesisState")).includes("Launching Soon") && (await page.locator("#genesisMintLink").isHidden()) && (await page.locator('#genesis a[href="tools.html#zip"]').innerText()).includes("Verify PQ Rarity Math"), "B25 Genesis: Launching Soon badge and the rarity verifier link");
+  // Removing a stat or a rule must never leave a hole in a row (grid rules, not fixed counts).
+  const rowsFilled = (sel, pg = page) => pg.evaluate((s) => {
+    const box = document.querySelector(s), b = box.getBoundingClientRect(), cs = getComputedStyle(box);
+    const L = b.left + parseFloat(cs.borderLeftWidth) + parseFloat(cs.paddingLeft), R = b.right - parseFloat(cs.borderRightWidth) - parseFloat(cs.paddingRight);
+    const rows = new Map();
+    for (const c of box.children) {
+      const r = c.getBoundingClientRect(), k = Math.round(r.top), row = rows.get(k) || { l: Infinity, r: -Infinity };
+      row.l = Math.min(row.l, r.left); row.r = Math.max(row.r, r.right); rows.set(k, row);
+    }
+    return box.children.length + (([...rows.values()].every((row) => Math.abs(row.l - L) < 2 && Math.abs(row.r - R) < 2)) ? " ok" : " gap");
+  }, sel);
+  const layouts = [await rowsFilled(".telemetry-bar .stats"), await rowsFilled(".rules-matrix")];
+  await page.evaluate(() => { document.querySelector(".telemetry-bar .stat:last-child").remove(); document.querySelector(".rules-matrix > :last-child").remove(); });
+  layouts.push(await rowsFilled(".telemetry-bar .stats"), await rowsFilled(".rules-matrix"));
+  await page.evaluate(() => document.querySelector(".rules-matrix > :last-child").remove());
+  layouts.push(await rowsFilled(".rules-matrix"));
+  await page.setViewportSize({ width: 900, height: 900 });
+  await page.evaluate(() => document.querySelector(".rules-matrix > :last-child").remove());
+  layouts.push(await rowsFilled(".rules-matrix"), await rowsFilled(".telemetry-bar .stats"));
+  check(layouts.every((x) => x.endsWith(" ok")), "B28 stats strip and rules matrix keep full rows when items are removed: " + layouts.join(", "));
   await page.context().close();
 
   const g = await openPage(browser, chain, { genesis: chain.cols[0].address });
@@ -515,6 +542,48 @@ const browser = await chromium.launch();
   await shot(m, "home-mobile");
   const overflow = await m.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
   check(!overflow, "B23 mobile: no horizontal overflow on home");
+  // Page-level overflow guards can hide clipping, so audit every box and text run in the hero (390 px, then 320 px).
+  const heroCut = () => m.evaluate(() => {
+    const W = document.documentElement.clientWidth, out = [];
+    const name = (e) => e.tagName.toLowerCase() + (e.id ? "#" + e.id : "") + (typeof e.className === "string" && e.className.trim() ? "." + e.className.trim().split(/\s+/).join(".") : "");
+    const shown = (e) => { for (let p = e; p; p = p.parentElement) { const cs = getComputedStyle(p); if (cs.display === "none" || cs.visibility === "hidden") return false; } return true; };
+    const cutBy = (r, e) => {
+      if (r.left < -0.5 || r.right > W + 0.5) return "viewport";
+      for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) {
+        const cs = getComputedStyle(p);
+        if (cs.overflowX === "visible" && cs.overflowY === "visible") continue;
+        const pr = p.getBoundingClientRect();
+        if (r.left < pr.left - 0.5 || r.right > pr.right + 0.5 || r.top < pr.top - 0.5 || r.bottom > pr.bottom + 0.5) return name(p);
+      }
+      return "";
+    };
+    const hero = document.querySelector(".hero");
+    const walk = document.createTreeWalker(hero, NodeFilter.SHOW_TEXT);
+    for (let t = walk.nextNode(); t; t = walk.nextNode()) {
+      if (!t.textContent.trim() || !shown(t.parentElement)) continue;
+      const range = document.createRange();
+      range.selectNodeContents(t);
+      for (const r of range.getClientRects()) { const why = r.width && cutBy(r, t.parentElement); if (why) { out.push(`"${t.textContent.trim().slice(0, 24)}" cut by ${why}`); break; } }
+    }
+    for (const e of hero.querySelectorAll("*")) {
+      if (!shown(e)) continue;
+      const r = e.getBoundingClientRect();
+      if (!r.width || !r.height) continue;
+      const why = cutBy(r, e);
+      if (why) out.push(`${name(e)} cut by ${why}`);
+      if (getComputedStyle(e).overflowX !== "visible" && e.scrollWidth > e.clientWidth + 1) out.push(`${name(e)} content wider than its box`);
+    }
+    return out;
+  });
+  const cut = await heroCut();
+  await m.setViewportSize({ width: 320, height: 640 });
+  await m.waitForTimeout(200);
+  cut.push(...(await heroCut()));
+  check(cut.length === 0 && !(await m.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)), "B29 390 and 320 px: nothing in the home hero is clipped, no horizontal overflow at 320 px " + cut.slice(0, 4).join(" | "));
+  const mobileStats = [await rowsFilled(".telemetry-bar .stats", m)];
+  await m.evaluate(() => document.querySelector(".telemetry-bar .stat:last-child").remove());
+  mobileStats.push(await rowsFilled(".telemetry-bar .stats", m));
+  check(mobileStats.every((x) => x.endsWith(" ok")), "B30 320 px: two-column stats keep full rows with an odd number of stats: " + mobileStats.join(", "));
   await m.context().close();
 }
 
@@ -522,6 +591,17 @@ const browser = await chromium.launch();
 {
   const chain = makeChain();
   const sup = chain.cols[0];
+  // Trust state as rendered: profile seal, mint-panel seal, status pill, quantity stepper.
+  const trust = (pg) => pg.evaluate(() => {
+    const t = (sel) => { const e = document.querySelector(sel); return e ? e.className.replace(/^chip /, "") + ":" + e.textContent : ""; };
+    return {
+      profile: t("#cTrust .chip"), panel: t(".mint-head > .chip:not(#saleChip)"),
+      pill: document.getElementById("saleChip").hidden ? "hidden" : document.getElementById("saleChip").textContent,
+      stepper: ["qtyMinus", "qtyPlus", "qtyMax"].map((id) => document.getElementById(id).disabled ? "off" : "on").join("/"),
+      seals: document.querySelectorAll("main .chip-verified, main .chip-warn, main .chip-danger").length,
+      symbol: (document.querySelector("#cChips .symbol:not(.chip)") || {}).textContent || "",
+    };
+  });
   const page = await openPage(browser, chain);
   await page.goto(BASE + "collection.html?c=" + sup.address);
   await page.waitForFunction(() => document.getElementById("cName").textContent === "Superposed");
@@ -534,6 +614,8 @@ const browser = await chromium.launch();
   const seo = await page.evaluate(() => ({ canonical: (document.querySelector('link[rel="canonical"]') || {}).href, robots: document.querySelector('meta[name="robots"]'), desc: document.querySelector('meta[name="description"]').content }));
   check(seo.canonical === "https://starkquanta.com/collection?c=" + sup.address && !seo.robots && seo.desc.startsWith("Mint Superposed NFTs"), "S1 collection page: canonical URL + description, indexable");
   check((await text(page, "#saleChip")) === "Live" && (await text(page, "#price")) === "44 STRK", "C2 live status and price");
+  let ts = await trust(page);
+  check(ts.profile === "chip-verified:Verified" && ts.panel === "chip-verified:Verified" && ts.seals === 2 && ts.symbol === "QBIT", "C32 verified: Verified seal on the profile and the mint panel, symbol as plain text " + JSON.stringify(ts));
   check((await text(page, "#cDesc")).includes("Second line"), "C3 description from on-chain data: URI");
   check((await page.locator("#cLinks a").count()) === 3, "C4 website / X / Discord links rendered");
   check((await page.getAttribute("#cLinks a >> nth=1", "href")) === "https://x.com/superposed", "C5 X handle becomes an https link");
@@ -574,10 +656,14 @@ const browser = await chromium.launch();
   const p2 = await openPage(browser, chain);
   await p2.goto(BASE + "collection.html?c=" + chain.cols[1].address);
   await p2.waitForSelector("#banners .banner-warn");
-  check((await text(p2, "#banners")).includes("Unverified collection"), "C20 unverified: red warning banner");
+  check((await text(p2, "#banners")).includes("Unverified collection"), "C20 unverified: amber caution banner");
   await p2.waitForFunction(() => document.getElementById("saleChip").textContent === "Upcoming");
   check((await text(p2, "#countdown")).startsWith("Starts in"), "C21 upcoming: countdown");
   check((await p2.locator("#mintBtn").isDisabled()) && (await text(p2, "#mintBtn")) === "Not started yet", "C22 upcoming: mint disabled");
+  await p2.waitForSelector("#cTrust .chip");
+  ts = await trust(p2);
+  check(ts.profile === "chip-warn:Unverified" && ts.panel === "chip-warn:Unverified" && ts.seals === 2 && ts.pill === "Upcoming"
+    && (await p2.locator("#banners .banner-danger").count()) === 0, "C33 unverified: Unverified seal on the profile and the mint panel, caution banner is not the danger style " + JSON.stringify(ts));
   await p2.waitForFunction(() => document.getElementById("cDesc").textContent === "Cats from IPFS.");
   check(true, "C23 profile JSON loaded from IPFS");
   await p2.context().close();
@@ -589,9 +675,15 @@ const browser = await chromium.launch();
   await p3.waitForFunction(() => document.getElementById("mintBtn").textContent === "Minting disabled");
   check((await text(p3, "#banners")).includes("Removed by the platform") && (await p3.locator("#mintBtn").isDisabled()), "C24 hidden: removed banner + mint disabled");
   check((await p3.getAttribute('meta[name="robots"]', "content")) === "noindex", "S2 removed collection is noindex");
+  await p3.waitForSelector("#cTrust .chip");
+  ts = await trust(p3);
+  check(ts.profile === "chip-danger:Removed" && ts.panel === "chip-danger:Removed" && ts.pill === "hidden" && ts.stepper === "off/off/off", "C34 removed: Removed seal, no Live pill, quantity stepper disabled " + JSON.stringify(ts));
   await p3.goto(BASE + "collection.html?c=" + chain.cols[5].address);
   await p3.waitForFunction(() => document.getElementById("mintBtn").textContent === "Minting disabled");
   check((await text(p3, "#banners")).includes("official STRK"), "C25 wrong payment token: minting disabled");
+  await p3.waitForSelector("#cTrust .chip");
+  ts = await trust(p3);
+  check(ts.pill === "hidden" && ts.stepper === "off/off/off" && ts.profile === "chip-warn:Unverified", "C35 wrong payment token: no Live pill, quantity stepper disabled " + JSON.stringify(ts));
   await p3.goto(BASE + "collection.html?c=" + NOT_A_COLLECTION);
   await p3.waitForSelector("#banners .banner-danger");
   check((await text(p3, "#banners")).includes("Not a collection of this launchpad") && (await p3.locator("#mint").isHidden()), "C26 unknown address: refused, no mint panel");
@@ -1374,6 +1466,25 @@ const browser = await chromium.launch();
   const violations = await page.evaluate(() => window.__cspViolations);
   check(!violations.length && !page.errors.length, `W2 Cartridge lazy-load + x.cartridge.gg iframe mounts with zero CSP/console errors ${violations.join(",")};${page.errors.join(",")}`);
   await page.context().close();
+}
+
+// P. Content pages: guide and 404 (screenshots for design review)
+{
+  const chain = makeChain();
+  const errs = [], wide = [];
+  for (const mobile of [false, true]) {
+    for (const pg of ["guide", "404"]) {
+      const page = await openPage(browser, chain, { mobile });
+      await page.goto(BASE + pg + ".html");
+      await page.waitForSelector("h1");
+      await page.waitForTimeout(300);
+      await shot(page, pg + (mobile ? "-mobile" : "-desktop"));
+      errs.push(...page.errors);
+      if (await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)) wide.push(pg + (mobile ? " mobile" : " desktop"));
+      await page.context().close();
+    }
+  }
+  check(!errs.length && !wide.length, "P1 guide and 404 render with no console errors and no horizontal overflow (desktop and mobile) " + [...errs, ...wide].join(" | "));
 }
 
 await browser.close();

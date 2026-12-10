@@ -4,8 +4,8 @@
   "description": "Permissionless NFT launchpad on Starknet. Launch and mint ERC-721 collections, paid in STRK.",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#05060b",
-  "theme_color": "#05060b",
+  "background_color": "#f7f6f3",
+  "theme_color": "#f7f6f3",
   "icons": [
     {
       "src": "assets/favicon.svg",
