@@ -196,7 +196,7 @@
       ctx.font = `500 28px ${mono}`;
       ctx.fillText(fitText(ctx, value, 560), W - 120, y);
     };
-    line("Paid", LP.fmtToken(r.total), 1104);
+    line("Paid", LP.fmtToken(r.total) + (r.sponsored ? " · no gas fee" : ""), 1104);
     line("Minted by", LP.short(r.account), 1150);
     line("Date", LP.fmtDate(Math.floor(r.at / 1000)), 1196);
 
@@ -226,7 +226,8 @@
 
   /**
    * r: { address, name, ids: string[], qty, total: bigint, fee: bigint, hash, account,
-   *      at: ms timestamp, images: fallback image candidates (collection image) }
+   *      at: ms timestamp, images: fallback image candidates (collection image),
+   *      sponsored: true when the platform paid the network fee }
    */
   async function open(r) {
     close();
@@ -242,12 +243,13 @@
       ["Paid", LP.fmtToken(r.total)],
       ["To the creator", LP.fmtToken(r.total - r.fee)],
       ["Platform fee", LP.fmtToken(r.fee)],
+      ...(r.sponsored ? [["Network fee", "Free · paid by " + LP.platformName, "gas-free"]] : []),
       ["Minted by", LP.short(r.account)],
       ["Date", LP.fmtDate(Math.floor(r.at / 1000))],
       ["Transaction", tx],
     ];
     const lines = el("dl", { className: "receipt-lines" },
-      ...rows.flatMap(([k, v]) => [el("dt", { text: k }), v instanceof Node ? el("dd", null, v) : el("dd", { text: v })]));
+      ...rows.flatMap(([k, v, cls]) => [el("dt", { text: k }), v instanceof Node ? el("dd", null, v) : el("dd", { text: v, className: cls || "" })]));
 
     const closeBtn = el("button", { type: "button", className: "dialog-x", "aria-label": "Close", text: "×", id: "rcptClose" });
     const card = el("div", { className: "receipt" },

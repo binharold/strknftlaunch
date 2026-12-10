@@ -13,7 +13,7 @@ Launch ERC-721 collections in minutes with no code and no approval queue — pai
   <img src="https://img.shields.io/badge/Starknet-Cairo%202.22-ec796b?style=for-the-badge" alt="Starknet Cairo 2.22" />
   <img src="https://img.shields.io/badge/OpenZeppelin-4.0.1-38bdf8?style=for-the-badge" alt="OpenZeppelin Cairo 4.0.1" />
   <img src="https://img.shields.io/badge/Foundry%20Tests-147%20Passing-34d399?style=for-the-badge" alt="147 Foundry Tests" />
-  <img src="https://img.shields.io/badge/E2E%20Checks-242%20Passing-34d399?style=for-the-badge" alt="242 E2E Checks" />
+  <img src="https://img.shields.io/badge/E2E%20Checks-261%20Passing-34d399?style=for-the-badge" alt="261 E2E Checks" />
   <img src="https://img.shields.io/badge/Frontend-Zero%20Dependencies-0d1118?style=for-the-badge" alt="Zero Dependencies" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-0d1118?style=for-the-badge" alt="MIT License" /></a>
 </p>
@@ -78,6 +78,7 @@ Both class hashes are reproducible: `scarb --release build` with Scarb 2.22.0 on
 ### For Collectors
 - **Discovery, Search & Sorting:** Filter drops by status (`All` / `Live` / `Upcoming` / `Sold out`), toggle *Verified only*, search by name or `0x` address, and sort by newest, price (`Low → High` / `High → Low`), or most minted.
 - **One-Transaction Minting:** Bundles an **exact-amount** STRK `approve` (`price * quantity`, never unlimited allowances) and `mint(quantity)` into a single Starknet wallet multicall, with a one-tap **Max** quantity button and Sepolia STRK faucet link on low balance.
+- **Gas-Free Mints (optional):** The platform can pay the network fee on verified collections through a SNIP-29 paymaster (AVNU). The buyer signs exactly the `approve + mint` calls and pays only the price; with Cartridge Controller that is one Face ID or fingerprint prompt. A server function ([`functions/api/sponsor.js`](functions/api/sponsor.js)) keeps the paymaster key and checks every order on-chain first. Off until configured (see [DEPLOYMENT.md](DEPLOYMENT.md#gas-free-mints-optional)).
 - **Chain-Synced Countdowns:** Countdown timers derive directly from the Starknet block timestamp returned by `launch_info()`, preventing local clock skew.
 - **On-Chain Gallery & Inspector:** Browse all minted tokens or filter by **Mine**, step across tokens using **Prev / Next** controls or arrow keys (`←` / `→`), inspect attributes & ownership, share collection links, or jump straight to Voyager.
 - **Explicit Trust Signals:** Clear `Verified`, `Unverified`, and `Removed` badges protect buyers against copycats while keeping underlying Starknet contracts unstoppable.
@@ -144,7 +145,7 @@ flowchart LR
 | Page | Purpose |
 | :--- | :--- |
 | [`index.html`](site/index.html) | Explore collections (`All` / `Live` / `Upcoming` / `Sold out`, *Verified only* toggle, search by name or `0x` address, sort by newest/price/mints), featured spotlight, protocol telemetry, rules, and FAQ |
-| [`collection.html`](site/collection.html) | Collection profile, Share & Voyager quick actions, live chain countdown, `Max` quantity picker, Sepolia faucet helper, live split bar, `approve + mint` multicall, **mint receipt** (token ids, paid / creator / fee split, tx) with one-tap **Share on X / Telegram** and a 1080×1350 PNG card ([`receipt.js`](site/receipt.js)), NFT gallery (`All` / `Mine` + Prev/Next modal), **rarity viewer** for revealed collections (trait frequencies, rank, trait filters, computed in the browser on demand), and v2 trust rows |
+| [`collection.html`](site/collection.html) | Collection profile, Share & Voyager quick actions, live chain countdown, `Max` quantity picker, Sepolia faucet helper, live split bar, `approve + mint` multicall (or a **gas-free** signed mint when the platform sponsors it), **mint receipt** (token ids, paid / creator / fee split, tx) with one-tap **Share on X / Telegram** and a 1080×1350 PNG card ([`receipt.js`](site/receipt.js)), NFT gallery (`All` / `Mine` + Prev/Next modal), **rarity viewer** for revealed collections (trait frequencies, rank, trait filters, computed in the browser on demand), and v2 trust rows |
 | [`mynfts.html`](site/mynfts.html) | **My NFTs**: every NFT the connected wallet (or any `?a=0x…` wallet) holds across all launchpad collections of both registries, with a shareable portfolio link |
 | [`create.html`](site/create.html) | 5-step launch wizard with auto-saved draft, inline Pinata IPFS uploaders, live URI verification, query-param pre-fill, live card & payout preview, and on-chain profile encoding |
 | [`tools.html`](site/tools.html) | Creator Studio ([`ipfs-tools.js`](site/ipfs-tools.js), [`generative.js`](site/generative.js)): client-side Pinata IPFS uploader, Generative Layer Builder (trait layers → unique images + metadata with attributes) with a **60-second launch** (one click: generate → pin images → pin metadata → pre-filled launch form), offline extensionless `metadata/1..N` PKZIP builder, seeded provably fair Genesis shuffle with **Verify Token ID**, live reveal URI verifier (catches `.json` traps), and STRK economics calculator |
@@ -182,7 +183,7 @@ snforge test              # Runs 147 Starknet Foundry unit & integration tests
 ```
 
 ### 3. End-to-End Site Tests (Playwright + starknet.js)
-Playwright exercises every page against a mocked Starknet RPC node, wallet provider, and IPFS gateway while validating selectors and calldata encoding:
+Playwright exercises every page against a mocked Starknet RPC node, wallet provider, IPFS gateway and SNIP-29 paymaster (driving the real `functions/api/sponsor.js`) while validating selectors and calldata encoding:
 
 ```bash
 cd contracts && scarb --release build && cd ..
@@ -194,6 +195,7 @@ cd dev-tests && npm install && npx playwright install chromium && node site-test
 ## Deployment & Security
 
 - **Deploying to Sepolia / Mainnet:** Follow **[DEPLOYMENT.md](DEPLOYMENT.md)** to declare both contract classes with `sncast`, deploy `LaunchpadFactory`, update `factoryAddress` in [`site/config.js`](site/config.js), and publish live via GitHub Pages.
+- **Gas-Free Mints:** Optional. Configure the AVNU paymaster key, a KV namespace and the factories in the Cloudflare Pages project, then set `sponsorUrl` in `config.js` ([DEPLOYMENT.md](DEPLOYMENT.md#gas-free-mints-optional)).
 - **Security Posture:** Review **[SECURITY.md](SECURITY.md)** for contract safety invariants, CSP architecture, known limitations, and operational checklists. *Note: contracts are thoroughly tested but have not undergone a formal third-party audit.*
 
 ---
@@ -213,6 +215,7 @@ site/                       Static frontend published directly to GitHub Pages
   404.html, robots.txt,     Custom fallback, search indexing & PWA manifest
   sitemap.xml, *.webmanifest
   assets/                   Self-hosted WOFF2 fonts, favicon & OG cover
+functions/api/sponsor.js    Optional Cloudflare Pages Function: gas-free mints (paymaster key stays server-side)
 dev-tests/                  Playwright + starknet.js end-to-end test suite
 previews/                   Hero banner and UI screenshots
 .github/workflows/          pages.yml (GitHub Pages mirror) and cloudflare-pages.yml (starkquanta.com)

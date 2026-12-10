@@ -24,7 +24,11 @@
     rpcDown: false,
     walletFor: "",   // account whose minted_by / balance are loaded
     trust: null,     // v2 trust pack (trust_info), null for v1 collections
+    sponsor: null,   // gas-free mint settings, null when off
   };
+
+  /** True when the platform pays the network fee for the current order. */
+  const gasFree = () => !st.blocked && LP.sponsorCovers(st.sponsor, st.entry, st.info, st.qty);
 
   // ------------------------------------------------------------------
   // Search engines: one canonical URL per collection; keep missing, foreign
@@ -235,6 +239,13 @@
       $("bdFee").textContent = LP.fmtToken(fee);
       $("bdFeePct").textContent = LP.fmtBps(i.feeBps);
       $("bdPay").textContent = LP.fmtToken(total);
+      const free = gasFree();
+      $("bdGasRow").hidden = !free;
+      $("bdGasBy").textContent = LP.platformName;
+      $("bdPayLabel").textContent = free ? "You pay (no network fee)" : "You pay (+ network fee)";
+      $("approveHint").textContent = free
+        ? `Your wallet asks you to sign exactly this STRK approval and mint; ${LP.platformName}'s paymaster sends it and pays the network fee. Nothing else is approved.`
+        : "Your wallet shows an exact STRK approval and the mint as one transaction. Nothing else is approved.";
       const feePct = Math.max(0, Math.min(100, i.feeBps / 100));
       if ($("bdSplitCreator")) $("bdSplitCreator").style.width = (100 - feePct) + "%";
       if ($("bdSplitFee")) $("bdSplitFee").style.width = feePct + "%";
@@ -321,14 +332,39 @@
     ];
     st.busy = "confirm";
     render();
-    let hash;
-    try {
-      hash = await LP.invoke(calls);
-    } catch (_) {
-      st.busy = "";
-      LP.setStatus($("mintStatus"), "Transaction cancelled.", "err");
-      render();
-      return;
+    let hash = "";
+    let sponsored = false;
+    const s0 = $("mintStatus");
+    if (gasFree()) {
+      try {
+        hash = await LP.sponsoredInvoke(calls, (stage) => {
+          if (stage === "build") LP.setStatus(s0, "Preparing your gas-free mint…");
+          else if (stage === "sign") LP.setStatus(s0, "Sign in your wallet. There is no network fee to pay.");
+          else LP.setStatus(s0, "Sending…");
+        });
+        sponsored = true;
+      } catch (e) {
+        if (e.kind === "declined" || e.kind === "failed") {
+          st.busy = "";
+          LP.setStatus(s0, e.kind === "declined"
+            ? "Signature cancelled. Press Mint again to pay the network fee from your wallet."
+            : `Gas-free mint failed (${e.message}). Check your wallet's activity first; then press Mint again to pay the network fee yourself.`, "err");
+          render();
+          return;
+        }
+        // Nothing was signed: continue as a normal transaction.
+        LP.setStatus(s0, (e.message && e.message !== "unavailable" ? e.message + ". " : "") + "Confirm in your wallet (network fee applies)…");
+      }
+    }
+    if (!hash) {
+      try {
+        hash = await LP.invoke(calls);
+      } catch (_) {
+        st.busy = "";
+        LP.setStatus(s0, "Transaction cancelled.", "err");
+        render();
+        return;
+      }
     }
     st.busy = "pending";
     LP.setStatus($("mintStatus"), "Transaction sent: ", "", LP.explorerTx(hash), LP.short(hash));
@@ -356,7 +392,7 @@
         address, name: st.name || "Collection", ids, qty,
         total: paid ? paid.total : total,
         fee: paid ? paid.fee : split(total).fee,
-        hash, account: LP.wallet.account, at: Date.now(),
+        hash, account: LP.wallet.account, at: Date.now(), sponsored,
         images: st.meta ? st.meta.images : [],
       };
       const again = el("button", { type: "button", className: "linklike", text: "Receipt" });
@@ -926,6 +962,7 @@
     LP.onWallet(() => { render(); loadInfo(); });
     initGallery();
     initRarity();
+    LP.sponsorStatus().then((s) => { st.sponsor = s; render(); });
     await loadInfo();
     // Shared links (mint receipts) open on one token: collection.html?c=…&t=7
     const t = Number(LP.getParam("t"));

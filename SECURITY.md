@@ -1,6 +1,6 @@
 # Security notes
 
-> **The contracts have not been audited.** They are covered by 147 Starknet Foundry tests and the site by 242 end-to-end checks, but tests are not an audit. Launch with that in mind.
+> **The contracts have not been audited.** They are covered by 147 Starknet Foundry tests and the site by 261 end-to-end checks, but tests are not an audit. Launch with that in mind.
 
 ## Reporting a problem
 
@@ -37,7 +37,7 @@ The reveal commitment is `sha256` of the folder URI's UTF-8 bytes (`core::sha256
 
 ## Site design choices
 
-- Static files only. There is no backend, no cookies, no analytics and no third-party scripts.
+- Static files, plus one optional server function for gas-free mints (`functions/api/sponsor.js`, off unless configured; see below). No cookies, no analytics and no third-party scripts.
 - Strict Content-Security-Policy:
   - Scripts and styles only from the site itself, no inline scripts.
   - `form-action 'none'`, `frame-ancestors 'none'` (in `_headers` / `vercel.json`).
@@ -52,6 +52,26 @@ The reveal commitment is `sha256` of the folder URI's UTF-8 bytes (`core::sha256
 - The royalty panel reads the live receiver and rate through ERC-2981 `royalty_info`, never a guess, and refuses receivers that could never spend royalties: `0x0`, the collection itself, the STRK token and the factory.
 - The owner first mint (#1) is one atomic multicall (unlock if needed → exact approval → `mint(1)` → restore the lock). It is a normal paid mint at the full price, and nobody can mint in between.
 - `_headers` serves every `.js` and `.css` file with `max-age=0, must-revalidate`, so a fixed script or a new `config.js` reaches every visitor right after a deploy (set Cloudflare's Browser Cache TTL to *Respect Existing Headers*).
+
+### Gas-free mints (`functions/api/sponsor.js`)
+
+When it is configured, a Cloudflare Pages Function has a SNIP-29 paymaster (AVNU) pay the network fee of mints. Its paymaster API key is a server secret: it is never sent to the browser or written into any site file (an E2E check enforces this).
+
+- **One shape only.** It sponsors `approve(STRK, collection, amount)` followed by `collection.mint(qty)`, and nothing else: no third call, no other token, no other spender.
+- **Checked on-chain before forwarding:**
+  - one of the configured factories registered the collection (`is_collection`);
+  - the collection is verified (configurable) and not removed;
+  - it is paid in STRK and the amount is exactly `price × qty`, with `qty` from 1 to 20;
+  - the sale is live, there is enough supply left and the wallet limit is respected;
+  - the buyer holds the amount and is not the collection's owner or payout wallet.
+- **Floors and caps:**
+  - orders under `SPONSOR_MIN_PRICE_STRK` (1 STRK by default) are refused;
+  - an estimated fee above `SPONSOR_MAX_FEE_STRK` (0.5 STRK) is refused;
+  - each wallet gets 3 gas-free mints per UTC day and everyone together gets 300 (configurable).
+- **SNIP-29 typed-data check, twice:** the server re-checks the paymaster's answer, and the browser re-checks it before asking the wallet to sign. The calls must be exactly the ones sent, on this network, with nothing added (no fee transfer in sponsored mode). Before executing, the server re-runs every check on the typed data the wallet signed.
+- **Bounded cost:** paymaster credits are prepaid, so the most this can spend is what is on the key. The daily limits live in Workers KV, which is eventually consistent, so a burst can go slightly past them; the credits remain the hard limit.
+- **Remaining risk:** a sponsored mint can still revert if the sale sells out or pauses between the check and the transaction, and the network fee is spent anyway. Someone can also spread mints over many wallets to use up the daily total. Each of those mints still pays the full price and the platform fee, so set the minimum order and the daily total to match the credits you are ready to spend.
+- **Fallback:** if a wallet refuses to sign an outside execution, or the paymaster is unavailable, the buyer pays the network fee as before. The site never retries a refused or failed gas-free attempt on its own: the next press of Mint is a normal transaction.
 
 ## Known limitations
 

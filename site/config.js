@@ -22,6 +22,12 @@ window.LPCONFIG = {
   // the factory above stays listed and mintable. See DEPLOYMENT.md, "Upgrade to v2".
   factoryV2Address: "",
 
+  // Gas-free mints (optional): the platform pays the network fee of mints on verified
+  // collections through a paymaster. Needs the server function in functions/api/sponsor.js
+  // (Cloudflare Pages) with an AVNU API key; see DEPLOYMENT.md, "Gas-free mints".
+  // Empty = off: every wallet pays its own network fee.
+  sponsorUrl: "",
+
   // Payment token: official STRK (same address on mainnet and sepolia).
   // The site refuses to mint on any collection whose payment token is different.
   paymentToken: "0x04718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f4287c938d",
