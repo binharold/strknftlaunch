@@ -345,3 +345,68 @@ factoryV2Address: "0x…",         // v2: every NEW collection launches here
 With `factoryV2Address` set, the site lists both registries (v2 first), accepts collections of either factory, launches new collections on v2, shows a factory picker on `platform.html`, and adds to the creator panel the reserve mint and a local check that a reveal matches the commitment before anything is signed.
 
 Test the whole flow on Sepolia first (launch with a locked reveal and a reserve, reserve-mint, public mint, try a higher price, reveal), then repeat on mainnet.
+
+## Gas-free mints (optional)
+
+The platform can pay the network fee of mints so that buyers only pay the price. Buyers who sign in with Cartridge Controller (Face ID or a fingerprint passkey) then mint with one signature and no gas to think about.
+
+How it works:
+
+- **Paymaster:** a [SNIP-29](https://github.com/starknet-io/SNIPs/blob/main/SNIPS/snip-29.md) paymaster pays the fee, [AVNU](https://docs.avnu.fi/docs/paymaster) by default.
+- **Server function:** `functions/api/sponsor.js` is a Cloudflare Pages Function. It holds the paymaster API key and forwards only one kind of transaction: `approve` + `mint` on a launchpad collection. It reads the chain first and checks that the collection is:
+  - registered by one of your factories,
+  - verified and not removed,
+  - paid in STRK, with an approval of exactly `price × quantity`,
+  - live, with enough supply left and within its wallet limit.
+
+  It also checks that the buyer can pay and is not the collection's owner or payout wallet.
+- **Wallet:** the buyer's wallet signs an *outside execution* (SNIP-9) of exactly those two calls, and the paymaster sends it.
+- **Fallback:** if anything is off (a wallet that cannot sign it, a daily limit reached, credits used up), the site falls back to a normal transaction.
+
+The function deploys with the site but stays off until it has a key. The site only uses it once `sponsorUrl` is set in `config.js`.
+
+### 1. Get a paymaster key
+
+1. Open [portal.avnu.fi](https://portal.avnu.fi) and connect the wallet that will own the key. A multisig is best, because anyone who can sign for it can manage the key.
+2. Create an API key. The same key works on Sepolia (free, unlimited) and on mainnet (prepaid STRK credits).
+3. On mainnet, **Add Credits**. Credits are the hard cap on what this can ever spend, so only add what you are ready to give away. The portal shows the burn rate and when the credits will run out.
+
+### 2. Configure the Pages project
+
+In the Cloudflare dashboard, open the Pages project (`starkquanta`) and go to **Settings**:
+
+1. **Bindings:** create a KV namespace (for example `sponsor-limits`) and bind it as `SPONSOR_KV`. It keeps the daily limits. Without it, the function stays off.
+2. **Variables and Secrets:** add the variables below for the **Production** environment. Add `AVNU_API_KEY` as a **Secret**, and never put it in the repository or in `config.js`.
+
+| Variable | Value |
+| --- | --- |
+| `AVNU_API_KEY` (secret) | the key from the portal |
+| `SPONSOR_FACTORIES` | the factory addresses, comma-separated: `0x058e6dde…` (v1), plus the v2 factory once it is live |
+| `SPONSOR_NETWORK` | `mainnet` (default) or `sepolia`; it must match `network` in `config.js` |
+| `SPONSOR_VERIFIED_ONLY` | `1` (default): only verified collections. `0`: every listed one |
+| `SPONSOR_MIN_PRICE_STRK` | the smallest order (price × quantity) to sponsor, default `1` |
+| `SPONSOR_PER_WALLET_DAY` | gas-free mints per wallet per UTC day, default `3` |
+| `SPONSOR_TOTAL_DAY` | gas-free mints per UTC day for everyone, default `300` |
+| `SPONSOR_MAX_FEE_STRK` | the largest network fee to pay for one mint, default `0.5` |
+| `RPC_URL`, `PAYMASTER_URL` | optional overrides; the defaults are PublicNode and AVNU for the network |
+
+Keep `SPONSOR_MIN_PRICE_STRK` high enough that faking demand costs more than it saves. Each mint pays the platform fee on at least that amount, so compare that fee with the per-mint network fee the portal shows. You can also add a Cloudflare rate-limiting rule for `/api/sponsor`.
+
+### 3. Deploy and switch it on
+
+1. Push to `main`. The Cloudflare workflow deploys `site/` and `functions/` together. Then open `https://starkquanta.com/api/sponsor`: it should answer `{"enabled":true,"network":"mainnet",…}`.
+2. In `site/config.js`, set:
+
+   ```js
+   sponsorUrl: "/api/sponsor",
+   ```
+
+3. Push again. Verified collections now show **Network fee: Free · paid by StarkQuanta** in the mint panel and on the receipt.
+
+To switch it off at once, clear `sponsorUrl` (the site stops using it), or delete `AVNU_API_KEY` (the function refuses everything).
+
+### Test it on Sepolia first
+
+Use a Cloudflare **Preview** environment with `SPONSOR_NETWORK=sepolia`, the Sepolia factory in `SPONSOR_FACTORIES`, and a `config.js` with `network: "sepolia"`. Sepolia credits are free. Mint once each with Ready, Braavos and Cartridge Controller.
+
+The paymaster only works with accounts that support outside execution. A wallet that refuses the signature falls back to a normal transaction on the next click, so check which of your buyers' wallets actually get the gas-free path.

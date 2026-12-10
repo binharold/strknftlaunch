@@ -5,6 +5,7 @@ on:
     branches: ["main"]
     paths:
       - "site/**"
+      - "functions/**"
       - ".github/workflows/cloudflare-pages.yml"
   workflow_dispatch:
 
@@ -22,6 +23,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # Run from the repository root: wrangler also deploys ./functions (the optional
+      # /api/sponsor endpoint for gas-free mints; it stays off until AVNU_API_KEY is set).
       - name: Deploy ./site to Cloudflare Pages
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

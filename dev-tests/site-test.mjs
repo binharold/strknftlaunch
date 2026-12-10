@@ -12,6 +12,7 @@ import crypto from "node:crypto";
 import zlib from "node:zlib";
 import os from "node:os";
 import { CallData, cairo, hash, byteArray } from "starknet";
+import { handleSponsor } from "../functions/api/sponsor.js";
 
 const { chromium, devices } = createRequire(import.meta.url)("playwright");
 const ROOT = new URL("..", import.meta.url).pathname;
@@ -385,45 +386,140 @@ function applyCalls(chain, calls, account) {
   return events;
 }
 
+/** One JSON-RPC request against the fake chain (used by the page and by the sponsor function). */
+function rpcOne(chain, q) {
+  try {
+    if (q.method === "starknet_call") {
+      const r = q.params.request;
+      return { jsonrpc: "2.0", id: q.id, result: callContract(chain, r.contract_address, r.entry_point_selector, r.calldata) };
+    }
+    if (q.method === "starknet_getTransactionReceipt") {
+      const rc = chain.receipts.get(q.params.transaction_hash);
+      if (!rc) return { jsonrpc: "2.0", id: q.id, error: { code: 29, message: "Transaction hash not found" } };
+      return { jsonrpc: "2.0", id: q.id, result: rc };
+    }
+    return { jsonrpc: "2.0", id: q.id, error: { code: -32601, message: "method not found" } };
+  } catch (e) {
+    return { jsonrpc: "2.0", id: q.id, error: { code: e.code || 40, message: e.message || String(e) } };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Gas-free mints: the real functions/api/sponsor.js, a fake SNIP-29 paymaster and a fake KV
+// ---------------------------------------------------------------------------
+const SPONSOR_URL = "https://sponsor.test/api/sponsor";
+const PM_KEY = "test-paymaster-key-0123456789";
+const FORWARDER = a64("0x0127021a1b5a52d3174c2ab077c2b043c80369250d29428cee956d76ee51584f");
+const FAKE_SIG = ["0x5157", "0x1a2b"];
+const NAME_OF = new Map(["approve", "mint", "transfer"].map((n) => [BigInt(hash.getSelectorFromName(n)), n]));
+const today = () => new Date().toISOString().slice(0, 10);
+
+function makeSponsor(chain, { key = PM_KEY, kv = true, fee = 2n * 10n ** 16n, extraCall = false, env = {} } = {}) {
+  const store = new Map();
+  const sp = {
+    builds: [], executes: [], keysSeen: [], hits: [], store,
+    opts: { fee, extraCall },
+    env: {
+      AVNU_API_KEY: key, SPONSOR_FACTORIES: `${FACTORY},${FACTORY_V2}`, SPONSOR_NETWORK: "mainnet",
+      RPC_URL: "https://rpc.test/server", PAYMASTER_URL: "https://paymaster.test",
+      ...(kv ? { SPONSOR_KV: { get: async (k) => (store.has(k) ? store.get(k) : null), put: async (k, v) => { store.set(k, v); } } } : {}),
+      ...env,
+    },
+  };
+  const reply = (x) => new Response(JSON.stringify(x), { headers: { "content-type": "application/json" } });
+  sp.fetch = async (url, init) => {
+    const q = JSON.parse(init.body);
+    if (url === "https://rpc.test/server") return reply(rpcOne(chain, q));
+    if (url !== "https://paymaster.test") throw new Error("unexpected fetch " + url);
+    const k = init.headers["x-paymaster-api-key"];
+    sp.keysSeen.push(k);
+    if (k !== PM_KEY) return reply({ jsonrpc: "2.0", id: q.id, error: { code: 163, message: "An error occurred (UNKNOWN_ERROR)", data: "x-paymaster-api-key is invalid" } });
+    if (q.method === "paymaster_buildTransaction") {
+      sp.builds.push(q.params);
+      const calls = q.params.transaction.invoke.calls.map((c) => ({ To: c.to, Selector: c.selector, Calldata: c.calldata }));
+      if (sp.opts.extraCall) calls.push({ To: STRK, Selector: hash.getSelectorFromName("transfer"), Calldata: [FORWARDER, "0x1", "0x0"] });
+      return reply({ jsonrpc: "2.0", id: q.id, result: {
+        type: "invoke",
+        typed_data: {
+          types: { StarknetDomain: [], OutsideExecution: [], Call: [] },
+          domain: { name: "Account.execute_from_outside", version: "2", chainId: "SN_MAIN", revision: "1" },
+          primaryType: "OutsideExecution",
+          message: { Caller: FORWARDER, Nonce: "0x85a1249e", "Execute After": "0x1", "Execute Before": hex(NOW + 3600), Calls: calls },
+        },
+        parameters: { version: "0x1", fee_mode: { mode: "sponsored", tip: "normal" }, time_bounds: null },
+        fee: { gas_token_price_in_strk: hex(10n ** 18n), estimated_fee_in_strk: hex(sp.opts.fee), estimated_fee_in_gas_token: hex(sp.opts.fee),
+          suggested_max_fee_in_strk: hex(sp.opts.fee * 6n), suggested_max_fee_in_gas_token: hex(sp.opts.fee * 6n) },
+      } });
+    }
+    if (q.method === "paymaster_executeTransaction") {
+      const inv = q.params.transaction.invoke;
+      sp.executes.push(q.params);
+      if (inv.signature.length !== FAKE_SIG.length || !inv.signature.every((x, i) => same(x, FAKE_SIG[i]))) {
+        return reply({ jsonrpc: "2.0", id: q.id, error: { code: 153, message: "An error occurred (INVALID_SIGNATURE)" } });
+      }
+      const user = a64(inv.user_address);
+      const calls = inv.typed_data.message.Calls.map((c) => ({ contract_address: c.To, entry_point: NAME_OF.get(BigInt(c.Selector)), calldata: c.Calldata }));
+      const h = hex(0xfee000n + BigInt(chain.nonce++));
+      try {
+        chain.receipts.set(h, { transaction_hash: h, execution_status: "SUCCEEDED", finality_status: "ACCEPTED_ON_L2", events: applyCalls(chain, calls, user) });
+      } catch (e) {
+        chain.receipts.set(h, { transaction_hash: h, execution_status: "REVERTED", finality_status: "ACCEPTED_ON_L2", revert_reason: String(e), events: [] });
+      }
+      return reply({ jsonrpc: "2.0", id: q.id, result: { transaction_hash: h, tracking_id: "0x1" } });
+    }
+    return reply({ jsonrpc: "2.0", id: q.id, error: { code: -32601, message: "method not found" } });
+  };
+  /** Calls the real function: { status, body }. */
+  sp.call = async (method, body) => {
+    const init = { method, headers: { "content-type": "application/json" } };
+    if (body !== undefined) init.body = typeof body === "string" ? body : JSON.stringify(body);
+    const r = await handleSponsor(new Request(SPONSOR_URL, init), sp.env, sp.fetch);
+    const text = await r.text();
+    sp.hits.push(method);
+    return { status: r.status, text, body: JSON.parse(text), headers: r.headers };
+  };
+  return sp;
+}
+
 // ---------------------------------------------------------------------------
 // Page setup: routes for config, RPC, IPFS; fake wallet
 // ---------------------------------------------------------------------------
 // Replaces whatever factory address config.js holds (the live mainnet one included).
-function configJs(factory, { genesis = "", v2 = "" } = {}) {
+function configJs(factory, { genesis = "", v2 = "", sponsor = "" } = {}) {
   return fs.readFileSync(path.join(SITE, "config.js"), "utf8")
     .replace(/factoryAddress: "[^"]*"/, `factoryAddress: "${factory}"`)
     .replace(/factoryV2Address: "[^"]*"/, `factoryV2Address: "${v2}"`)
+    .replace(/sponsorUrl: "[^"]*"/, `sponsorUrl: "${sponsor}"`)
     .replace(/featured: \[[^\]]*\]/, `featured: ["${a64(0xc011ec7000n)}"]`)
     .replace(/genesisCollection: "[^"]*"/, `genesisCollection: "${genesis}"`)
     .replace(/mainnet: \[[^\]]*\]/, 'mainnet: ["https://rpc.test/mainnet"]');
 }
 
-async function openPage(browser, chain, { factory = FACTORY, v2 = "", account = ACCOUNT, mobile = false, reject = false, genesis = "", mockWallet = true } = {}) {
+async function openPage(browser, chain, { factory = FACTORY, v2 = "", account = ACCOUNT, mobile = false, reject = false, genesis = "", mockWallet = true, sponsor = null, rejectSign = false } = {}) {
   const context = await browser.newContext(mobile ? { ...devices["iPhone 13"] } : { viewport: { width: 1360, height: 900 } });
   const page = await context.newPage();
   page.errors = [];
   page.on("pageerror", (e) => page.errors.push("pageerror: " + e.message));
   page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) page.errors.push(m.text()); });
-  await page.route(/\/config\.js$/, (r) => r.fulfill({ contentType: "text/javascript", body: configJs(factory, { genesis, v2 }) }));
+  await page.route(/\/config\.js$/, (r) => r.fulfill({ contentType: "text/javascript", body: configJs(factory, { genesis, v2, sponsor: sponsor ? SPONSOR_URL : "" }) }));
+  page.sponsorRequests = 0;
+  page.on("request", (rq) => { if (rq.url().startsWith("https://sponsor.test/")) page.sponsorRequests++; });
+  if (sponsor) {
+    // The real Pages Function, called in-process (the site itself would reach it same-origin).
+    await page.route(SPONSOR_URL, async (route) => {
+      const rq = route.request();
+      const init = { method: rq.method(), headers: { "content-type": "application/json" } };
+      if (rq.method() === "POST") init.body = rq.postData();
+      const r = await handleSponsor(new Request(SPONSOR_URL, init), sponsor.env, sponsor.fetch);
+      const body = await r.text();
+      sponsor.pageBodies = (sponsor.pageBodies || []).concat(body);
+      await route.fulfill({ status: r.status, headers: { "access-control-allow-origin": "*", "content-type": "application/json" }, body });
+    });
+  }
   await page.route("https://rpc.test/**", async (route) => {
     if (chain.rpcDown) return route.fulfill({ status: 503, body: "down" });
     const body = JSON.parse(route.request().postData());
-    const one = (q) => {
-      try {
-        if (q.method === "starknet_call") {
-          const r = q.params.request;
-          return { jsonrpc: "2.0", id: q.id, result: callContract(chain, r.contract_address, r.entry_point_selector, r.calldata) };
-        }
-        if (q.method === "starknet_getTransactionReceipt") {
-          const rc = chain.receipts.get(q.params.transaction_hash);
-          if (!rc) return { jsonrpc: "2.0", id: q.id, error: { code: 29, message: "Transaction hash not found" } };
-          return { jsonrpc: "2.0", id: q.id, result: rc };
-        }
-        return { jsonrpc: "2.0", id: q.id, error: { code: -32601, message: "method not found" } };
-      } catch (e) {
-        return { jsonrpc: "2.0", id: q.id, error: { code: e.code || 40, message: e.message || String(e) } };
-      }
-    };
+    const one = (q) => rpcOne(chain, q);
     const out = Array.isArray(body) ? body.map(one) : one(body);
     await route.fulfill({ contentType: "application/json", body: JSON.stringify(out) });
   });
@@ -448,6 +544,11 @@ async function openPage(browser, chain, { factory = FACTORY, v2 = "", account = 
   };
   for (const g of ["https://ipfs.io/ipfs/**", "https://dweb.link/ipfs/**", "https://gateway.pinata.cloud/ipfs/**", "https://ipfs.filebase.io/ipfs/**"]) await page.route(g, ipfs);
 
+  page.signed = [];
+  await page.exposeFunction("__sign", (tdJson) => {
+    page.signed.push(JSON.parse(tdJson));
+    return rejectSign ? "reject" : JSON.stringify(FAKE_SIG);
+  });
   await page.exposeFunction("__invoke", (callsJson) => {
     const calls = JSON.parse(callsJson);
     chain.invokes.push(calls);
@@ -473,6 +574,11 @@ async function openPage(browser, chain, { factory = FACTORY, v2 = "", account = 
             const r = await window.__invoke(JSON.stringify(params.calls));
             if (r === "reject") throw new Error("User abort");
             return { transaction_hash: r };
+          }
+          if (type === "wallet_signTypedData") {
+            const r = await window.__sign(JSON.stringify(params));
+            if (r === "reject") throw new Error("User abort");
+            return JSON.parse(r);
           }
           throw new Error("unsupported " + type);
         },
@@ -1445,6 +1551,188 @@ const walletBack = (page) => page.waitForFunction(() => document.getElementById(
   check(true, "Q9 ?t=3 (the receipt's share link) opens token #3");
   check(page.errors.length === 0, "Q10 no console errors with the rarity viewer " + page.errors.join(" | "));
   await page.context().close();
+}
+
+// Y. Gas-free mints: functions/api/sponsor.js (the real code) behind the mint panel
+{
+  const chain = makeChain();
+  const sup = chain.cols[0];  // verified, owned by the test wallet
+  const scam = chain.cols[2]; // removed
+  const club = chain.add({ name: "Gas Free Club", symbol: "GFC", verified: true, price: 5n * STRK_UNIT });
+  const open = chain.add({ name: "Open Edition", symbol: "OPEN", price: 5n * STRK_UNIT }); // unverified
+  const cheap = chain.add({ name: "Penny Drop", symbol: "PNY", verified: true, price: STRK_UNIT / 2n });
+  const foreign = chain.add({ name: "Other Coin", symbol: "OTH", verified: true, token: FAKE_TOKEN, price: 5n * STRK_UNIT });
+  const soon = chain.add({ name: "Soon", symbol: "SOON", verified: true, price: 5n * STRK_UNIT, mintStart: NOW + 3600 });
+  const SELA = hash.getSelectorFromName("approve"), SELM = hash.getSelectorFromName("mint"), SELT = hash.getSelectorFromName("transfer");
+  const mintCalls = (c, qty = 1, amount = c.price * BigInt(qty), spender = c.address, token = STRK) => [
+    { to: token, selector: SELA, calldata: [spender, ...u256f(amount)] },
+    { to: c.address, selector: SELM, calldata: [hex(qty)] },
+  ];
+  const BUYER = a64("0xb0b0b0b005"); // owns nothing, created nothing
+  const build = (sp, calls, user = BUYER) => sp.call("POST", { action: "build", user, calls });
+  const wKey = (a) => `w:${today()}:${hex(a)}`;
+
+  const sp = makeSponsor(chain);
+  let r = await sp.call("GET");
+  const off = await Promise.all([makeSponsor(chain, { key: "" }), makeSponsor(chain, { kv: false }), makeSponsor(chain, { env: { SPONSOR_FACTORIES: "" } })].map((x) => x.call("GET")));
+  check(r.status === 200 && r.body.enabled === true && r.body.network === "mainnet" && r.body.verifiedOnly === true && BigInt(r.body.minPrice) === STRK_UNIT && r.body.perWalletDay === 3
+    && off.every((o) => o.body.enabled === false) && r.headers.get("cache-control") === "no-store",
+    "Y1 sponsor is on only with an API key, a KV namespace and the factories; defaults: verified only, 1 STRK minimum, 3 a day per wallet");
+
+  r = await build(sp, mintCalls(club, 2));
+  const td = r.body.typed_data;
+  check(r.status === 200 && td && td.message.Calls.length === 2 && same(td.message.Calls[1].To, club.address) && BigInt(r.body.fee.estimated_fee_in_strk) === 2n * 10n ** 16n
+    && sp.builds.length === 1 && sp.builds[0].parameters.fee_mode.mode === "sponsored" && sp.keysSeen.every((k) => k === PM_KEY) && !r.text.includes(PM_KEY),
+    "Y2 build: approve + mint on a verified collection → sponsored typed data; the API key only goes to the paymaster");
+
+  const refusals = [
+    ["transfer", [{ to: STRK, selector: SELT, calldata: [OTHER, "0x1", "0x0"] }, mintCalls(club)[1]]],
+    ["extra call", [...mintCalls(club), { to: STRK, selector: SELT, calldata: [OTHER, "0x1", "0x0"] }]],
+    ["foreign spender", mintCalls(club, 1, club.price, BUYER)],
+    ["wrong amount", mintCalls(club, 1, club.price - 1n)],
+    ["unverified", mintCalls(open)],
+    ["removed", mintCalls(scam)],
+    ["approve on another token", mintCalls(foreign, 1, foreign.price, foreign.address, a64("0x0bad"))],
+    ["collection paid in another token", mintCalls(foreign)],
+    ["unknown contract", mintCalls({ address: a64("0xdead"), price: 5n * STRK_UNIT })],
+    ["under 1 STRK", mintCalls(cheap)],
+    ["21 at once", mintCalls(club, 21)],
+    ["not started", mintCalls(soon)],
+  ];
+  const before = sp.builds.length;
+  const bad = [];
+  for (const [what, calls] of refusals) {
+    const x = await build(sp, calls);
+    if (x.status !== 403 || !x.body.error) bad.push(`${what}:${x.status}`);
+  }
+  const own = await build(sp, mintCalls(sup), ACCOUNT); // the test wallet created Superposed
+  check(!bad.length && own.status === 403 && /Creators pay/.test(own.body.error) && sp.builds.length === before,
+    "Y3 refused before the paymaster: transfers, extra calls, foreign approvals, wrong amounts, unverified / removed / foreign-token / unknown collections, under 1 STRK, over 20, not started, the creator's own collection " + bad.join(","));
+
+  const m = await Promise.all([
+    sp.call("POST", "{not json"), sp.call("POST", { action: "drain" }), sp.call("PUT", "{}"), sp.call("POST", "x".repeat(70000)),
+    build(sp, mintCalls(club).map((c) => ({ ...c, to: "0x" + "f".repeat(64) }))),
+  ]);
+  check(m.map((x) => x.status).join() === "400,400,405,400,400", "Y4 bad JSON, unknown actions, other methods, oversized bodies and out-of-range numbers are refused " + m.map((x) => x.status).join());
+
+  const x1 = await build(makeSponsor(chain, { extraCall: true }), mintCalls(club));
+  const x2 = await build(makeSponsor(chain, { fee: 6n * 10n ** 17n }), mintCalls(club));
+  const x3 = await build(makeSponsor(chain, { key: "wrong-key" }), mintCalls(club));
+  check(x1.status === 502 && x2.status === 503 && /too high/.test(x2.body.error) && x3.status === 502 && /api-key is invalid/.test(x3.body.error) && !x3.text.includes("wrong-key"),
+    "Y5 the paymaster's answer is checked too: an added call, a fee above 0.5 STRK or a refused key stop the mint (the key is never echoed) " + [x1, x2, x3].map((x) => x.status).join());
+
+  const tdOk = (await build(sp, mintCalls(club))).body.typed_data;
+  const swapped = JSON.parse(JSON.stringify(tdOk));
+  swapped.message.Calls[0] = { To: STRK, Selector: SELT, Calldata: [BUYER, ...u256f(10n ** 21n)] };
+  const sepolia = JSON.parse(JSON.stringify(tdOk));
+  sepolia.domain.chainId = "SN_SEPOLIA";
+  const exec = (t, signature = FAKE_SIG) => sp.call("POST", { action: "execute", user: BUYER, typed_data: t, signature });
+  const e = [await exec(swapped), await exec(sepolia), await exec(tdOk, [])];
+  const sentBefore = sp.executes.length;
+  const ok = await exec(tdOk);
+  const rc = chain.receipts.get(ok.body.transaction_hash);
+  check(e.map((x) => x.status).join() === "403,400,400" && sentBefore === 0 && ok.status === 200 && rc && rc.execution_status === "SUCCEEDED"
+    && sp.store.get(wKey(BUYER)) === "1" && sp.store.get(`t:${today()}`) === "1",
+    "Y6 execute: a swapped-in transfer, another network or a missing signature are refused; a signed mint is sent and counted for the wallet and the day");
+
+  sp.store.set(wKey(BUYER), "3");
+  const l1 = await build(sp, mintCalls(club));
+  sp.store.set(wKey(BUYER), "0");
+  sp.store.set(`t:${today()}`, "300");
+  const l2 = await build(sp, mintCalls(club));
+  check(l1.status === 429 && /this wallet/.test(l1.body.error) && l2.status === 429 && /Today/.test(l2.body.error), "Y7 at most 3 gas-free mints per wallet and 300 in total per day");
+
+  // In the browser
+  const spp = makeSponsor(chain);
+  const page = await openPage(browser, chain, { sponsor: spp });
+  await page.goto(BASE + "collection.html?c=" + club.address);
+  await page.waitForFunction(() => document.getElementById("cName").textContent === "Gas Free Club");
+  await connectWallet(page);
+  await page.waitForFunction(() => document.getElementById("mintBtn").textContent === "Mint 1" && !document.getElementById("bdGasRow").hidden);
+  check((await text(page, "#bdGasRow")).replace(/\s+/g, " ").includes("Free · paid by StarkQuanta") && (await text(page, "#bdPayLabel")) === "You pay (no network fee)"
+    && (await text(page, "#approveHint")).startsWith("Your wallet asks you to sign exactly this STRK approval and mint"),
+    "Y8 verified collection: the breakdown says the network fee is free, paid by StarkQuanta, and what the wallet will ask to sign");
+  await page.locator(".mint-panel").screenshot({ path: path.join(SHOTS, "collection-gasfree-breakdown.png") });
+  const inv0 = chain.invokes.length;
+  await page.click("#mintBtn");
+  await page.waitForFunction(() => document.getElementById("mintStatus").textContent.includes("Minted!"));
+  const sent = spp.executes.at(-1);
+  check(page.signed.length === 1 && page.signed[0].domain.name === "Account.execute_from_outside" && page.signed[0].message.Calls.length === 2 && chain.invokes.length === inv0
+    && sent && same(sent.transaction.invoke.user_address, ACCOUNT) && sent.transaction.invoke.signature.every((x, i) => same(x, FAKE_SIG[i])),
+    "Y9 Mint: the wallet signs one outside execution of approve + mint and the paymaster sends it; no wallet transaction");
+  await page.waitForSelector("#receiptDialog[open]");
+  const gasLine = await page.evaluate(() => { const d = document.querySelector("#receiptDialog dd.gas-free"); return d ? d.previousElementSibling.textContent + ": " + d.textContent : ""; });
+  check(/#\d/.test(await text(page, "#mintStatus")) && gasLine === "Network fee: Free · paid by StarkQuanta", "Y10 receipt: minted ids and 'Network fee: Free · paid by StarkQuanta'");
+  await shot(page, "collection-gasfree-receipt");
+  await page.click("#rcptClose");
+  check(spp.store.get(wKey(ACCOUNT)) === "1" && (spp.pageBodies || []).length >= 3 && !spp.pageBodies.some((b) => b.includes(PM_KEY)),
+    "Y11 the mint is counted for today; nothing the browser receives contains the API key");
+
+  const gasRowAfterLoad = async (c) => {
+    await page.goto(BASE + "collection.html?c=" + c.address);
+    await page.waitForFunction(() => /^Mint \d/.test(document.getElementById("mintBtn").textContent));
+    await page.evaluate(() => window.LP.sponsorStatus());
+    await page.waitForTimeout(150);
+    return page.isHidden("#bdGasRow");
+  };
+  check((await gasRowAfterLoad(sup)) && (await gasRowAfterLoad(open)) && (await text(page, "#bdPayLabel")) === "You pay (+ network fee)",
+    "Y12 no gas-free mint on your own collection or on an unverified one");
+
+  spp.store.set(wKey(ACCOUNT), "3");
+  await page.goto(BASE + "collection.html?c=" + club.address);
+  await page.waitForFunction(() => document.getElementById("mintBtn").textContent === "Mint 1" && !document.getElementById("bdGasRow").hidden);
+  const inv1 = chain.invokes.length, sig1 = page.signed.length;
+  await page.click("#mintBtn");
+  await page.waitForFunction(() => document.getElementById("mintStatus").textContent.includes("Minted!"));
+  await page.waitForSelector("#receiptDialog[open]");
+  check(chain.invokes.length === inv1 + 1 && page.signed.length === sig1 && (await page.locator("#receiptDialog dd.gas-free").count()) === 0,
+    "Y13 daily limit reached: the mint goes ahead as a normal wallet transaction (nothing signed, no gas-free line on the receipt)");
+  await page.click("#rcptClose");
+
+  const page2 = await openPage(browser, chain, { sponsor: makeSponsor(chain), rejectSign: true });
+  await page2.goto(BASE + "collection.html?c=" + club.address);
+  await connectWallet(page2);
+  await page2.waitForFunction(() => document.getElementById("mintBtn").textContent === "Mint 1" && !document.getElementById("bdGasRow").hidden);
+  const inv2 = chain.invokes.length;
+  await page2.click("#mintBtn");
+  await page2.waitForFunction(() => document.getElementById("mintStatus").textContent.includes("Signature cancelled"));
+  const afterDecline = { row: await page2.isHidden("#bdGasRow"), invokes: chain.invokes.length };
+  await page2.click("#mintBtn");
+  await page2.waitForFunction(() => document.getElementById("mintStatus").textContent.includes("Minted!"));
+  check(page2.signed.length === 1 && afterDecline.row && afterDecline.invokes === inv2 && chain.invokes.length === inv2 + 1,
+    "Y14 signature declined: nothing is sent and the page says so; the next Mint is a normal wallet transaction");
+
+  const checks18 = await page2.evaluate((t) => {
+    const calls = t.message.Calls.map((c) => ({ to: c.To, selector: c.Selector, calldata: c.Calldata }));
+    const clone = () => JSON.parse(JSON.stringify(t));
+    const extra = clone(); extra.message.Calls.push(extra.message.Calls[0]);
+    const fee = clone(); fee.message.Fee = { "Pay Fee": [] };
+    const net = clone(); net.domain.chainId = "SN_SEPOLIA";
+    const name = clone(); name.domain.name = "Something else";
+    const data = clone(); data.message.Calls[0].Calldata[1] = "0xffff";
+    return [window.LP.typedDataIsExactly(t, calls), ...[extra, fee, net, name, data].map((x) => window.LP.typedDataIsExactly(x, calls))];
+  }, tdOk);
+  check(checks18.join() === "true,false,false,false,false,false", "Y15 the page only signs typed data that is exactly its calls on its network (SNIP-29): " + checks18.join());
+
+  const page3 = await openPage(browser, chain);
+  await page3.goto(BASE + "collection.html?c=" + club.address);
+  await page3.waitForFunction(() => document.getElementById("cName").textContent === "Gas Free Club");
+  await page3.waitForTimeout(300);
+  check(page3.sponsorRequests === 0 && (await page3.isHidden("#bdGasRow")), "Y16 sponsorUrl empty (the default): no request to any sponsor, the fee line is unchanged");
+
+  const fnSrc = fs.readFileSync(path.join(ROOT, "functions/api/sponsor.js"), "utf8");
+  const selBad = ["approve", "mint", "is_collection", "collection_entry", "launch_info", "minted_by", "balance_of"]
+    .filter((n) => { const mm = fnSrc.match(new RegExp(`\\b${n}: (0x[0-9a-f]+)n`)); return !mm || !same(mm[1], hash.getSelectorFromName(n)); });
+  const siteMentionsKey = fs.readdirSync(SITE).filter((f) => /\.(js|html)$/.test(f)).filter((f) => /AVNU_API_KEY|x-paymaster-api-key/i.test(fs.readFileSync(path.join(SITE, f), "utf8")));
+  check(!selBad.length && !siteMentionsKey.length, "Y17 the function's selectors match starknet.js; no site file mentions the paymaster key " + [...selBad, ...siteMentionsKey].join(","));
+  check(page.errors.length === 0 && page2.errors.length === 0 && page3.errors.length === 0, "Y18 no console errors with gas-free mints " + [...page.errors, ...page2.errors, ...page3.errors].join(" | "));
+  const pageM = await openPage(browser, chain, { sponsor: makeSponsor(chain), mobile: true });
+  await pageM.goto(BASE + "collection.html?c=" + club.address);
+  await connectWallet(pageM);
+  await pageM.waitForFunction(() => !document.getElementById("bdGasRow").hidden);
+  const overflowM = await pageM.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  check(overflowM <= 0 && pageM.errors.length === 0, `Y19 mobile: the gas-free line fits the screen (overflow ${overflowM}px)`);
+  for (const p of [page, page2, page3, pageM]) await p.context().close();
 }
 
 // G. RPC outage

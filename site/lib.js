@@ -42,6 +42,9 @@
     royalty_info: "0x345dd6e5cb47eaa078f32efd06c3f2987cf8f2a8bbe65ca28ecb93f30c247ae",
     CollectionCreated: "0xfca650bfd622aeae91aa1471499a054e4c7d3f0d75fbcb98bdb3bbb0358b0c",
     Minted: "0x10bf1371d2e8135b470f00faa9f2c8b17d141530da60511c52125e2228908e5",
+    // Mint calls, as gas-free mints send them to the paymaster
+    approve: "0x219209e083275171774dab1df80982e9df2096516f06319c5c6d71ae0a8480c",
+    mint: "0x2f0b3c5710379609eb5495f1ecd348cb28167711b73609fe565a72734550354",
     // v2 collections only
     trust_info: "0x260468fd404bafd679c5561b18b3013de6038a885cdaf7a2fb5cf6aae806369",
     ReserveMinted: "0x1e5d831b963c788a9f06a4af9957f0e9fe03fb1f8543b487f9487917a86d65",
@@ -823,7 +826,7 @@
       const cb = el("button", { type: "button", className: "btn btn-ghost wallet-option", id: "cartridgeWalletBtn" },
         el("img", { src: "assets/cartridge.svg", alt: "" }),
         el("span", { text: "Cartridge Controller" }),
-        el("span", { className: "wallet-tag", text: "Passkey · Social" }));
+        el("span", { className: "wallet-tag", text: "Face ID · Passkey" }));
       cb.addEventListener("click", async () => {
         cb.disabled = true;
         cb.classList.add("busy");
@@ -986,6 +989,147 @@
     setStatus(statusEl, labels.done || "Done · ", "ok", explorerTx(hash), short(hash));
     receipt.__hash = hash;
     return receipt;
+  }
+
+  // ------------------------------------------------------------------
+  // Gas-free mints (optional). config.sponsorUrl points at functions/api/sponsor.js, which
+  // has a SNIP-29 paymaster pay the network fee. The wallet signs an outside execution
+  // (SNIP-9) of exactly the mint calls; anything else is refused here before signing.
+  // ------------------------------------------------------------------
+  const sponsorUrl = (() => {
+    try {
+      if (typeof C.sponsorUrl !== "string" || !C.sponsorUrl.trim()) return "";
+      const u = new URL(C.sponsorUrl.trim(), location.href);
+      return u.protocol === "https:" ? u.href : "";
+    } catch (_) {
+      return "";
+    }
+  })();
+  let sponsorPromise = null;
+  const sponsorOffFor = new Set(); // wallets that declined or failed a gas-free mint this visit
+
+  /** The sponsor's settings, or null when gas-free mints are off. Fetched once. */
+  function sponsorStatus() {
+    if (!sponsorUrl) return Promise.resolve(null);
+    if (!sponsorPromise) {
+      sponsorPromise = (async () => {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 8000);
+        try {
+          const res = await fetch(sponsorUrl, { signal: ctrl.signal, credentials: "omit", cache: "no-store" });
+          const s = res.ok ? await res.json() : null;
+          if (!s || s.enabled !== true || s.network !== network) return null;
+          return { verifiedOnly: s.verifiedOnly !== false, minPrice: BigInt(s.minPrice || "0x0"), perWalletDay: num(s.perWalletDay) };
+        } catch (_) {
+          return null;
+        } finally {
+          clearTimeout(timer);
+        }
+      })();
+    }
+    return sponsorPromise;
+  }
+
+  /** True when the platform pays the network fee of this order (the server re-checks all of it). */
+  function sponsorCovers(s, entry, info, qty) {
+    if (!s || !entry || !info || entry.hidden || (s.verifiedOnly && !entry.verified) || !tokenOk(info)) return false;
+    const a = wallet.account;
+    if (!a || sponsorOffFor.has(a) || sameAddr(a, info.owner) || sameAddr(a, info.treasury)) return false;
+    return info.price * BigInt(qty) >= s.minPrice;
+  }
+
+  class SponsorError extends Error {
+    constructor(kind, message) { super(message || kind); this.kind = kind; }
+  }
+
+  async function sponsorPost(body) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 45000);
+    try {
+      const res = await fetch(sponsorUrl, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+        signal: ctrl.signal, credentials: "omit", cache: "no-store",
+      });
+      let data = null;
+      try { data = await res.json(); } catch (_) {}
+      if (!res.ok || !data) throw new SponsorError("unavailable", (data && typeof data.error === "string" && data.error.slice(0, 120)) || "Gas-free mint unavailable");
+      return data;
+    } catch (e) {
+      if (e instanceof SponsorError) throw e;
+      throw new SponsorError("unavailable", "Gas-free mint unavailable");
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  const feltEq = (a, b) => { try { return BigInt(a) === BigInt(b); } catch (_) { return false; } };
+  function shortStringFelt(v) {
+    const s = String(v == null ? "" : v);
+    if (/^0x[0-9a-fA-F]+$/.test(s)) return BigInt(s);
+    let n = 0n;
+    for (const ch of s) n = (n << 8n) + BigInt(ch.charCodeAt(0) & 0xff);
+    return n;
+  }
+
+  /** SNIP-29 check: the typed data to sign wraps exactly our calls, on our network, with nothing added. */
+  function typedDataIsExactly(td, calls) {
+    if (!td || typeof td !== "object" || !td.domain || !td.message) return false;
+    if (td.domain.name !== "Account.execute_from_outside") return false;
+    if (shortStringFelt(td.domain.chainId) !== BigInt(CHAIN_IDS[network])) return false;
+    const m = td.message;
+    const v2 = Array.isArray(m.Calls), v1 = Array.isArray(m.calls);
+    if (v1 === v2 || "Fee" in m) return false;
+    const got = v2 ? m.Calls : m.calls;
+    if (got.length !== calls.length) return false;
+    return calls.every((c, k) => {
+      const g = got[k] || {};
+      const to = v2 ? g.To : g.to, selector = v2 ? g.Selector : g.selector, cd = v2 ? g.Calldata : g.calldata;
+      return feltEq(to, c.to) && feltEq(selector, c.selector) && Array.isArray(cd) &&
+        cd.length === c.calldata.length && cd.every((x, j) => feltEq(x, c.calldata[j]));
+    });
+  }
+
+  /**
+   * Sends wallet calls as a gas-free mint. Returns the transaction hash.
+   * Throws SponsorError: "unavailable" (nothing was signed: fall back to a normal transaction),
+   * "declined" (the wallet refused to sign) or "failed" (signed, but the paymaster did not send it).
+   * After "declined" or "failed", this wallet pays its own fee for the rest of the visit.
+   */
+  async function sponsoredInvoke(calls, onStage = () => {}) {
+    const user = wallet.account;
+    if (!sponsorUrl || !wallet.wallet || !user) throw new SponsorError("unavailable");
+    const pm = calls.map((c) => ({ to: addr64(c.contract_address), selector: SEL[c.entry_point], calldata: c.calldata.map(toHex) }));
+    if (pm.some((c) => !c.selector || !c.to)) throw new SponsorError("unavailable");
+    onStage("build");
+    const built = await sponsorPost({ action: "build", user, calls: pm });
+    if (!typedDataIsExactly(built.typed_data, pm)) throw new SponsorError("unavailable", "Unexpected gas-free transaction");
+    onStage("sign");
+    let sig;
+    try {
+      sig = await wallet.wallet.request({ type: "wallet_signTypedData", params: built.typed_data });
+    } catch (_) {
+      sponsorOffFor.add(user);
+      throw new SponsorError("declined");
+    }
+    if (sig && !Array.isArray(sig) && Array.isArray(sig.signature)) sig = sig.signature;
+    if (!Array.isArray(sig) || !sig.length || sig.length > 512) {
+      sponsorOffFor.add(user);
+      throw new SponsorError("declined");
+    }
+    onStage("send");
+    let sent;
+    try {
+      sent = await sponsorPost({ action: "execute", user, typed_data: built.typed_data, signature: sig.map((x) => toHex(x)) });
+    } catch (e) {
+      sponsorOffFor.add(user);
+      throw new SponsorError("failed", e.message);
+    }
+    const hash = sent && sent.transaction_hash;
+    if (!hash || !/^0x[0-9a-fA-F]{1,64}$/.test(String(hash))) {
+      sponsorOffFor.add(user);
+      throw new SponsorError("failed", "No transaction hash");
+    }
+    return String(hash);
   }
 
   // ------------------------------------------------------------------
@@ -1160,6 +1304,7 @@
     fmtCountdown, fmtDate,
     httpCandidates, fetchJson, parseDataJson, jsonDataUri, parseCollectionMeta, parseTokenMeta, setImage, monogram,
     wallet, onWallet, openWalletDialog, connect, ensureReady, switchChain, invoke, waitForReceipt, friendlyRevert, runTx,
+    sponsorStatus, sponsorCovers, sponsoredInvoke, typedDataIsExactly,
     setStatus, toast, confirmDialog, chip, trustChip, copyText, copyButton, initChrome,
   });
 })();

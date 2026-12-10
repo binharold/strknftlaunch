@@ -103,12 +103,13 @@
             <div><span>Price × <span id="bdQty">1</span></span><b id="bdTotal">—</b></div>
             <div><span>Creator share</span><b id="bdCreator">—</b></div>
             <div><span>Platform fee (<span id="bdFeePct">—</span>, included)</span><b id="bdFee">—</b></div>
-            <div class="total"><span>You pay (+ network fee)</span><b id="bdPay">—</b></div>
+            <div class="gas-free" id="bdGasRow" hidden><span>Network fee</span><b>Free · paid by <span id="bdGasBy">the platform</span></b></div>
+            <div class="total"><span id="bdPayLabel">You pay (+ network fee)</span><b id="bdPay">—</b></div>
             <div class="split-bar" aria-hidden="true"><span class="split-creator" id="bdSplitCreator"></span><span class="split-fee" id="bdSplitFee"></span></div>
           </div>
           <p class="small muted" id="walletLine"></p>
           <p class="status" id="mintStatus" role="status" aria-live="polite"></p>
-          <p class="small muted">Your wallet shows an exact STRK approval and the mint as one transaction. Nothing else is approved.</p>
+          <p class="small muted" id="approveHint">Your wallet shows an exact STRK approval and the mint as one transaction. Nothing else is approved.</p>
           <a class="btn btn-ghost btn-sm" id="manageLink" hidden>Manage this collection</a>
         </aside>
       </div>

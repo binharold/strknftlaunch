@@ -983,7 +983,7 @@ footer { margin-top: 128px; border-top: 1px solid var(--line); }
 .receipt-dialog { width: min(94vw, 440px); padding: 0; overflow: auto; }
 .receipt { padding: 20px 22px 18px; background: var(--surface); }
 .receipt-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-.receipt-media { height: min(300px, 34vh); aspect-ratio: 1 / 1; margin: 12px auto 14px; border-radius: var(--r-lg); border: 1px solid var(--line); }
+.receipt-media { height: min(280px, 30vh); aspect-ratio: 1 / 1; margin: 12px auto 14px; border-radius: var(--r-lg); border: 1px solid var(--line); }
 .receipt h3 { text-align: center; font: 400 1.625rem/1.15 var(--serif); letter-spacing: -0.015em; overflow-wrap: anywhere; }
 .receipt-ids { text-align: center; margin-top: 4px; font: 500 0.9375rem/1.4 var(--mono); color: var(--ink-2); }
 .receipt-lines { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin-top: 14px; padding-top: 12px; border-top: 2px dashed var(--line); font-size: 0.875rem; }
@@ -1065,3 +1065,7 @@ a.nft-card:hover { text-decoration: none; }
 .quick-steps li.is-done::before { content: "✓"; background: var(--navy); border-color: var(--navy); color: #fff; }
 .quick-steps li.is-error { color: var(--err); }
 .quick-steps li.is-error::before { content: "!"; background: var(--err); border-color: var(--err); color: #fff; }
+
+/* Gas-free mint: the platform pays the network fee */
+.breakdown .gas-free b { color: var(--ok); white-space: normal; text-align: right; }
+.receipt-lines dd.gas-free { color: var(--ok); font-family: var(--sans); }
