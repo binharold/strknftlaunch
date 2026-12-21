@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; connect-src https:; font-src 'self'; frame-src https://x.cartridge.gg; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="robots" content="noindex">
+  <title>My NFTs — StarkQuanta</title>
+  <meta name="theme-color" content="#05060b">
+  <link rel="icon" href="favicon.ico" sizes="48x48">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="portfolio.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html" aria-label="Home">
+        <img class="brand-mark" src="assets/favicon.svg" width="28" height="28" alt="">
+        <span class="brand-name" data-platform-name>StarkQuanta</span>
+        <span class="net-chip" id="networkBadge">STARKNET</span>
+      </a>
+      <nav class="topnav" aria-label="Primary">
+        <a href="index.html#explore">Explore</a>
+        <a href="activity.html">Activity</a>
+        <a href="portfolio.html" aria-current="page">My NFTs</a>
+        <a href="create.html">Launch</a>
+        <a href="tools.html">Tools</a>
+        <a href="manage.html">My collections</a>
+      </nav>
+      <button class="btn btn-ghost btn-sm" id="walletBtn" type="button">Connect wallet</button>
+    </div>
+  </header>
+
+  <main class="section" id="main">
+    <div id="banners" aria-live="polite"></div>
+
+    <div class="section-head page-hero">
+      <div>
+        <span class="eyebrow">Collector portfolio</span>
+        <h1>My NFTs</h1>
+        <p id="portfolioSubtitle">NFTs currently held by your connected wallet across StarkQuanta collections.</p>
+      </div>
+      <div class="row-wrap portfolio-head-actions">
+        <button class="btn btn-ghost" id="refreshBtn" type="button" hidden>Refresh</button>
+        <a class="btn btn-ghost" href="index.html#explore">Explore collections</a>
+      </div>
+    </div>
+
+    <!-- Summary bar (shown when wallet is connected on the right network) -->
+    <section class="portfolio-stats hud" id="portfolioStats" aria-label="Portfolio summary" hidden>
+      <div class="portfolio-stat">
+        <b id="statNfts">0</b>
+        <span>NFTs held</span>
+      </div>
+      <div class="portfolio-stat">
+        <b id="statCollections">0</b>
+        <span>Collections</span>
+      </div>
+      <div class="portfolio-stat">
+        <b id="statScanned">—</b>
+        <span>Checked</span>
+      </div>
+      <div class="portfolio-stat portfolio-stat-wallet">
+        <div class="addr-cell" id="statWallet">—</div>
+        <span>Connected wallet</span>
+      </div>
+    </section>
+
+    <!-- Gate panel: not live / connect wallet / wrong network -->
+    <section class="panel hud portfolio-gate" id="gatePanel" hidden>
+      <span class="eyebrow" id="gateEyebrow">Wallet required</span>
+      <h2 id="gateTitle">Connect your wallet</h2>
+      <p class="muted" id="gateDesc">Connect a Starknet wallet to view the NFTs you currently hold across StarkQuanta collections.</p>
+      <div class="row-wrap portfolio-gate-actions">
+        <button class="btn btn-primary" id="gateBtn" type="button">Connect wallet</button>
+        <a class="btn btn-ghost" href="index.html#explore">Browse collections</a>
+      </div>
+    </section>
+
+    <!-- Scan progress -->
+    <section class="panel portfolio-progress" id="progressPanel" aria-live="polite" hidden>
+      <div class="portfolio-progress-head">
+        <div class="portfolio-progress-copy">
+          <span class="portfolio-pulse" aria-hidden="true"></span>
+          <b id="progressText">Scanning collections…</b>
+          <span class="mono small muted" id="progressDetail"></span>
+        </div>
+        <button class="btn btn-ghost btn-sm" id="cancelScanBtn" type="button">Stop scan</button>
+      </div>
+      <div class="progress portfolio-progress-bar" id="scanProgressBar" role="progressbar" aria-label="Portfolio scan progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <span id="scanProgressFill"></span>
+      </div>
+    </section>
+
+    <!-- Filter toolbar -->
+    <div class="toolbar portfolio-toolbar" id="portfolioToolbar" hidden>
+      <label class="portfolio-filter-wrap" for="collectionFilter">
+        <span class="small muted">Collection</span>
+        <select id="collectionFilter" class="sort-select" aria-label="Filter by collection">
+          <option value="all">All collections</option>
+        </select>
+      </label>
+      <span class="mono small muted" id="resultCount"></span>
+      <div class="spacer"></div>
+    </div>
+
+    <div class="portfolio-chips" id="collectionChips" role="group" aria-label="Quick collection filter" hidden></div>
+
+    <!-- NFT grid -->
+    <div class="portfolio-grid" id="nftGrid"></div>
+
+    <!-- Empty / status state -->
+    <div class="msg portfolio-msg" id="portfolioMsg" hidden>
+      <p id="portfolioMsgText"></p>
+      <div class="row-wrap portfolio-msg-actions" id="portfolioMsgActions" hidden>
+        <a class="btn btn-primary btn-sm" href="index.html#explore">Explore collections</a>
+      </div>
+    </div>
+
+    <!-- Load more -->
+    <div class="more" id="moreWrap" hidden>
+      <button class="btn btn-ghost" id="loadMoreBtn" type="button">Load more</button>
+    </div>
+  </main>
+
+  <footer>
+    <div class="footer-inner">
+      <span class="footer-brand"><img class="brand-mark" src="assets/favicon.svg" width="20" height="20" alt=""><span>© <span id="year"></span> <span data-platform-name>StarkQuanta</span> · Built on Starknet</span></span>
+      <span>Factory: <a id="factoryLink" class="mono" target="_blank" rel="noopener noreferrer">—</a></span>
+      <div class="footer-links">
+        <a href="index.html#rules">Rules</a>
+        <a href="index.html#faq">FAQ</a>
+        <a href="guide.html">Guide</a>
+        <a href="tools.html">Creator Studio</a>
+        <a id="xLink" hidden target="_blank" rel="noopener noreferrer">X</a>
+        <a id="discordLink" hidden target="_blank" rel="noopener noreferrer">Discord</a>
+        <a id="sourceLink" hidden target="_blank" rel="noopener noreferrer">Source code</a>
+        <a href="platform.html">Platform admin</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="config.js"></script>
+  <script src="lib.js"></script>
+  <script src="portfolio.js"></script>
+</body>
+</html>

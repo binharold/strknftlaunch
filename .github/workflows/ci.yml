@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - "main"
+      - "feat/**"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    name: Pre-deploy smoke check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Run pre-deploy smoke check
+        run: node dev-tests/smoke-check.mjs
+
+  contracts-and-e2e:
+    name: Cairo contracts & Playwright E2E
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Scarb
+        uses: software-mansion/setup-scarb@v1
+        with:
+          scarb-version: "2.22.0"
+
+      - name: Setup Starknet Foundry
+        uses: foundry-rs/setup-snfoundry@v4
+        with:
+          starknet-foundry-version: "0.65.0"
+
+      - name: Verify Cairo toolchain
+        run: |
+          scarb --version
+          snforge --version
+
+      - name: Build Cairo contracts (release)
+        working-directory: contracts
+        run: scarb --release build
+
+      - name: Run Cairo contract tests
+        working-directory: contracts
+        run: snforge test
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install E2E dependencies & Chromium
+        working-directory: dev-tests
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
+          npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E test suite
+        working-directory: dev-tests
+        run: npm test

@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; connect-src https:; font-src 'self'; frame-src https://x.cartridge.gg; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="robots" content="noindex">
+  <title>Creator analytics — StarkQuanta</title>
+  <meta name="theme-color" content="#05060b">
+  <link rel="icon" href="favicon.ico" sizes="48x48">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="analytics.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html" aria-label="Home">
+        <img class="brand-mark" src="assets/favicon.svg" width="28" height="28" alt="">
+        <span class="brand-name" data-platform-name>StarkQuanta</span>
+        <span class="net-chip" id="networkBadge">STARKNET</span>
+      </a>
+      <nav class="topnav" aria-label="Primary">
+        <a href="index.html#explore">Explore</a>
+        <a href="activity.html">Activity</a>
+        <a href="portfolio.html">My NFTs</a>
+        <a href="create.html">Launch</a>
+        <a href="tools.html">Tools</a>
+        <a href="manage.html">My collections</a>
+      </nav>
+      <button class="btn btn-ghost btn-sm" id="walletBtn" type="button">Connect wallet</button>
+    </div>
+  </header>
+
+  <main class="section" id="main">
+    <div class="section-head page-hero">
+      <div>
+        <span class="eyebrow">Creator analytics</span>
+        <h1 id="pageTitle">Sales &amp; payouts</h1>
+        <p>Track STRK sales, fees and payouts using the amounts recorded at each mint.</p>
+      </div>
+      <div class="row-wrap" id="heroActions">
+        <button class="btn btn-ghost btn-sm" id="useWalletBtn" type="button">My wallet</button>
+        <button class="btn btn-ghost btn-sm" id="refreshBtn" type="button" disabled>Refresh</button>
+        <a class="btn btn-ghost btn-sm" id="creatorProfileLink" hidden>Creator profile →</a>
+      </div>
+    </div>
+
+    <div id="banners"></div>
+
+    <form class="panel analytics-lookup" id="addressForm" novalidate>
+      <div class="lookup-grid">
+        <div class="field">
+          <label for="addressInput">Inspect creator address</label>
+          <div class="lookup-row">
+            <input id="addressInput" type="text" placeholder="0x… Starknet creator address" spellcheck="false" autocomplete="off">
+            <button class="btn btn-primary" id="addressSubmitBtn" type="submit">Inspect</button>
+          </div>
+        </div>
+      </div>
+      <p class="status" id="addressStatus" role="status"></p>
+      <div class="active-creator-bar" id="activeCreatorBar" hidden>
+        <div class="active-creator-id">
+          <span class="small muted">Creator</span>
+          <span class="mono break" id="activeAddressText">—</span>
+          <span id="activeCopySlot"></span>
+          <div class="row-wrap" id="activeCreatorChips"></div>
+        </div>
+        <div class="row-wrap active-creator-links">
+          <a class="btn btn-ghost btn-sm" id="barCreatorLink">Creator page →</a>
+          <a class="btn btn-ghost btn-sm" id="barManageLink" href="manage.html" hidden>Manage collections</a>
+          <a class="btn btn-ghost btn-sm" id="barExplorerLink" target="_blank" rel="noopener noreferrer">Voyager ↗</a>
+        </div>
+      </div>
+    </form>
+
+    <div class="panel state-card" id="statePanel" hidden></div>
+
+    <div class="analytics-body" id="analyticsContent" hidden>
+      <section aria-label="Creator totals" id="totalsSection">
+        <div class="analytics-kpis" id="kpiGrid">
+          <article class="panel kpi-card kpi-highlight hud" id="kpiPayout">
+            <div class="kpi-head">
+              <span class="kpi-label">Net creator payout</span>
+              <span id="badgePayout"></span>
+            </div>
+            <b class="kpi-value" id="valPayout">0 STRK</b>
+            <span class="kpi-sub" id="subPayout">Net of platform fee</span>
+          </article>
+
+          <article class="panel kpi-card" id="kpiGross">
+            <div class="kpi-head">
+              <span class="kpi-label">Gross mint volume</span>
+              <span id="badgeGross"></span>
+            </div>
+            <b class="kpi-value" id="valGross">0 STRK</b>
+            <span class="kpi-sub" id="subGross">0 mint transactions</span>
+          </article>
+
+          <article class="panel kpi-card" id="kpiFees">
+            <div class="kpi-head">
+              <span class="kpi-label">Platform fees</span>
+              <span id="badgeFees"></span>
+            </div>
+            <b class="kpi-value" id="valFees">0 STRK</b>
+            <span class="kpi-sub" id="subFees">Settled per mint</span>
+            <div class="split-bar" aria-hidden="true">
+              <span class="split-creator" id="kpiSplitCreator"></span>
+              <span class="split-fee" id="kpiSplitFee"></span>
+            </div>
+          </article>
+
+          <article class="panel kpi-card" id="kpiWallets">
+            <div class="kpi-head">
+              <span class="kpi-label">Unique minting wallets</span>
+              <span id="badgeWallets"></span>
+            </div>
+            <b class="kpi-value" id="valUniqueWallets">0</b>
+            <span class="kpi-sub" id="subUniqueWallets">Distinct buyers across collections</span>
+          </article>
+
+          <article class="panel kpi-card" id="kpiMinted">
+            <div class="kpi-head">
+              <span class="kpi-label">Total minted</span>
+              <span id="badgeMinted"></span>
+            </div>
+            <b class="kpi-value" id="valMinted">0 / 0</b>
+            <span class="kpi-sub" id="subMinted">0 collections</span>
+          </article>
+        </div>
+      </section>
+
+      <section class="analytics-charts" id="chartsSection" aria-label="Revenue visualizations">
+        <div class="panel chart-panel" id="collectionChartPanel">
+          <div class="chart-panel-head">
+            <div>
+              <h2>Revenue by collection</h2>
+              <p class="panel-sub">Exact net payout vs. platform fee from indexed Minted events.</p>
+            </div>
+            <div class="chart-legend" aria-hidden="true">
+              <span class="legend-item"><i class="legend-dot dot-payout"></i>Net payout</span>
+              <span class="legend-item"><i class="legend-dot dot-fee"></i>Platform fee</span>
+            </div>
+          </div>
+          <div id="collectionChart"></div>
+        </div>
+
+        <div class="panel chart-panel" id="blockChartPanel">
+          <div class="chart-panel-head">
+            <div>
+              <h2>Mint activity by block</h2>
+              <p class="panel-sub" id="blockChartSub">Gross STRK settled across indexed blocks.</p>
+            </div>
+            <span class="chip" id="blockRangeChip" hidden>—</span>
+          </div>
+          <div id="blockChart"></div>
+        </div>
+      </section>
+
+      <section class="panel analytics-table-panel" id="collectionsSection" aria-labelledby="collectionsHeading">
+        <div class="table-panel-head">
+          <div>
+            <h2 id="collectionsHeading">Sales by collection</h2>
+            <p class="panel-sub" id="collectionsSub">On-chain supply and event-verified STRK proceeds per collection.</p>
+          </div>
+          <span class="mono small muted" id="collectionsCount">—</span>
+        </div>
+        <div class="table-wrap">
+          <table id="collectionsTable">
+            <thead>
+              <tr>
+                <th>Collection</th>
+                <th>Minted</th>
+                <th class="num-col">Indexed sales</th>
+                <th class="num-col">Unique wallets</th>
+                <th class="num-col">Gross</th>
+                <th class="num-col">Platform fee</th>
+                <th class="num-col">Net payout</th>
+              </tr>
+            </thead>
+            <tbody id="collectionRows"></tbody>
+            <tfoot id="collectionFoot"></tfoot>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel analytics-table-panel" id="recentMintsSection" aria-labelledby="recentMintsHeading">
+        <div class="table-panel-head">
+          <div>
+            <h2 id="recentMintsHeading">Recent indexed mints</h2>
+            <p class="panel-sub">Latest mint transactions settled in STRK across this creator’s collections.</p>
+          </div>
+          <span class="mono small muted" id="recentMintsCount">—</span>
+        </div>
+        <div class="table-wrap" id="recentMintsWrap">
+          <table id="recentMintsTable">
+            <thead>
+              <tr>
+                <th>Collection</th>
+                <th>Tokens</th>
+                <th>Buyer</th>
+                <th class="num-col">Gross</th>
+                <th class="num-col">Platform fee</th>
+                <th class="num-col">Net payout</th>
+                <th class="num-col">Block / Tx</th>
+              </tr>
+            </thead>
+            <tbody id="recentMintRows"></tbody>
+          </table>
+        </div>
+        <p class="msg" id="noEventsMsg" hidden>No indexed mint events recorded for these collections yet.</p>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    <div class="footer-inner">
+      <span class="footer-brand"><img class="brand-mark" src="assets/favicon.svg" width="20" height="20" alt=""><span>© <span id="year"></span> <span data-platform-name>StarkQuanta</span> · Built on Starknet</span></span>
+      <span>Factory: <a id="factoryLink" class="mono" target="_blank" rel="noopener noreferrer">—</a></span>
+      <div class="footer-links">
+        <a href="index.html#rules">Rules</a>
+        <a href="index.html#faq">FAQ</a>
+        <a href="guide.html">Guide</a>
+        <a href="tools.html">Creator Studio</a>
+        <a id="xLink" hidden target="_blank" rel="noopener noreferrer">X</a>
+        <a id="discordLink" hidden target="_blank" rel="noopener noreferrer">Discord</a>
+        <a id="sourceLink" hidden target="_blank" rel="noopener noreferrer">Source code</a>
+        <a href="platform.html">Platform admin</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="config.js"></script>
+  <script src="lib.js"></script>
+  <script src="events.js"></script>
+  <script src="analytics.js"></script>
+</body>
+</html>

@@ -251,7 +251,12 @@
   }
 
   async function loadFeatured() {
-    const list = (Array.isArray(LP.C.featured) ? LP.C.featured : []).filter(LP.isAddress).slice(0, 8).map(LP.addr64);
+    const genAddr = LP.isAddress(LP.C.genesisCollection) ? LP.addr64(LP.C.genesisCollection) : "";
+    const list = (Array.isArray(LP.C.featured) ? LP.C.featured : [])
+      .filter(LP.isAddress)
+      .map(LP.addr64)
+      .filter((a) => !genAddr || !LP.sameAddr(a, genAddr))
+      .slice(0, 8);
     if (!list.length) return;
     try {
       const rows = [];
@@ -316,9 +321,36 @@
     const link = $("genesisMintLink");
     const raw = LP.C.genesisCollection;
     if (!link || !raw || !LP.isAddress(raw)) return;
-    link.href = "collection.html?c=" + LP.addr64(raw);
+    const addr = LP.addr64(raw);
+    link.href = "collection.html?c=" + addr;
     link.hidden = false;
     if ($("genesisState")) $("genesisState").hidden = true;
+    const bar = $("genesisLiveBar");
+    if (!bar || !LP.factory) return;
+    Promise.all([LP.verifyCollection(addr), LP.loadCollections([addr])]).then(([v, cols]) => {
+      const d = cols && cols[0];
+      if (!v || !v.ok || v.entry.hidden || !d || !d.info || !LP.tokenOk(d.info)) return;
+      const i = d.info;
+      const st = LP.statusOf(i);
+      const pct = Math.min(100, i.supply > 0n ? Number((i.minted * 10000n) / i.supply) / 100 : 0);
+      const fill = el("span");
+      fill.style.width = pct + "%";
+      bar.replaceChildren(
+        el("div", { className: "genesis-live-head" },
+          el("div", { className: "genesis-live-status" },
+            LP.chip(LP.STATUS_LABEL[st], st),
+            el("span", { className: "genesis-live-price mono" }, "Price ", el("b", { text: LP.fmtToken(i.price) }))),
+          el("span", { className: "genesis-live-minted mono", text: `${i.minted.toLocaleString("en-US")} / ${i.supply.toLocaleString("en-US")} minted` })),
+        el("div", {
+          className: "progress",
+          role: "progressbar",
+          "aria-label": "Genesis minted",
+          "aria-valuemin": "0",
+          "aria-valuemax": "100",
+          "aria-valuenow": String(Math.round(pct)),
+        }, fill));
+      bar.hidden = false;
+    }).catch(() => {});
   }
 
   function init() {

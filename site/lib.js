@@ -189,6 +189,19 @@
     }
   }
 
+  // Starknet JSON-RPC deterministic contract execution errors (CONTRACT_ERROR, ENTRYPOINT_NOT_FOUND).
+  // Lagging-node codes (20 CONTRACT_NOT_FOUND, 24 BLOCK_NOT_FOUND, 29 TXN_HASH_NOT_FOUND),
+  // rate limits (429), and negative JSON-RPC errors are retried across failover endpoints.
+  const isDeterministicContractError = (code) => code === 40 || code === 21;
+
+  function slotErrorCode(slot) {
+    const err = slot && slot.error;
+    if (!err) return undefined;
+    if (typeof err.code === "number") return err.code;
+    if (typeof err.rpcCode === "number") return err.rpcCode;
+    return undefined;
+  }
+
   async function rpc(method, params) {
     const urls = rpcUrls();
     let lastErr = new Error("No RPC endpoint configured");
@@ -196,6 +209,7 @@
       try {
         const ms = i < urls.length - 1 ? 6000 : 12000;
         const json = await postJson(urls[i], { jsonrpc: "2.0", id: 1, method, params }, ms);
+        if (!json || typeof json !== "object") throw new Error("Invalid RPC response");
         if (json.error) {
           const e = new Error((json.error.data && JSON.stringify(json.error.data)) || json.error.message || "RPC error");
           e.rpcCode = json.error.code;
@@ -204,7 +218,7 @@
         return json.result;
       } catch (e) {
         lastErr = e;
-        if (typeof e.rpcCode === "number" && e.rpcCode > 0) throw e; // real contract/tx error: do not retry elsewhere
+        if (isDeterministicContractError(e && e.rpcCode)) throw e; // deterministic contract error: do not retry elsewhere
       }
     }
     throw lastErr;
@@ -241,16 +255,28 @@
   async function rpcBatchOne(url, method, list, ms, signal) {
     const res = await postJson(url, list.map((params, id) => ({ jsonrpc: "2.0", id, method, params })), ms, signal);
     if (!Array.isArray(res)) throw new Error("batch rejected");
-    const out = new Array(list.length);
+    if (res.length < list.length) throw new Error("incomplete batch");
+    const out = new Array(list.length).fill(null);
     for (const r of res) {
-      if (r && Number.isInteger(r.id) && r.id >= 0 && r.id < list.length) {
-        if (r.error && !(typeof r.error.code === "number" && r.error.code > 0)) {
+      if (!r || typeof r !== "object" || !Number.isInteger(r.id) || r.id < 0 || r.id >= list.length) {
+        throw new Error("invalid batch response");
+      }
+      if (out[r.id] !== null) throw new Error("duplicate batch id");
+      if (r.error) {
+        const code = typeof r.error.code === "number" ? r.error.code : NaN;
+        if (!(code > 0 && code < 400)) {
           throw new Error(r.error.message || "batch node error");
         }
-        out[r.id] = r.error ? { error: r.error } : { result: r.result };
+        out[r.id] = { error: r.error };
+      } else if ("result" in r) {
+        out[r.id] = { result: r.result };
+      } else {
+        throw new Error("incomplete batch");
       }
     }
-    if (!out.every(Boolean)) throw new Error("incomplete batch");
+    for (let i = 0; i < out.length; i++) {
+      if (out[i] === null) throw new Error("incomplete batch");
+    }
     return out;
   }
 
@@ -433,11 +459,43 @@
 
   /** Batch: launch_info + name + symbol + contract_uri for many collections. */
   async function loadCollections(addresses) {
+    if (!addresses.length) return [];
+    const sels = [SEL.launch_info, SEL.name, SEL.symbol, SEL.contract_uri];
     const reqs = [];
     for (const a of addresses) {
-      reqs.push(callReq(a, SEL.launch_info), callReq(a, SEL.name), callReq(a, SEL.symbol), callReq(a, SEL.contract_uri));
+      for (const sel of sels) reqs.push(callReq(a, sel));
     }
     const res = await rpcMany("starknet_call", reqs);
+    const retries = [];
+    for (let k = 0; k < addresses.length; k++) {
+      const base = k * 4;
+      if (isDeterministicContractError(slotErrorCode(res[base]))) continue;
+      for (let j = 0; j < 4; j++) {
+        const idx = base + j;
+        const slot = res[idx];
+        if (slot && slot.result) continue;
+        if (isDeterministicContractError(slotErrorCode(slot))) continue;
+        retries.push({ idx, k, addr: addresses[k], sel: sels[j] });
+      }
+    }
+    if (retries.length) {
+      const dead = new Set();
+      let next = 0;
+      const worker = async () => {
+        while (next < retries.length) {
+          const item = retries[next++];
+          if (dead.has(item.k)) continue;
+          try {
+            res[item.idx] = { result: await call(item.addr, item.sel) };
+          } catch (e) {
+            if (item.sel === SEL.launch_info && isDeterministicContractError(e && e.rpcCode)) {
+              dead.add(item.k);
+            }
+          }
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(4, retries.length) }, worker));
+    }
     return addresses.map((a, k) => {
       const [i, n, s, u] = res.slice(k * 4, k * 4 + 4);
       if (!i || !i.result) return null;
@@ -658,7 +716,7 @@
     wallets: [],
     wallet: null,
     account: "",
-    chainOk: true,
+    chainOk: false,
     listeners: new Set(),
   };
   const notify = () => { for (const fn of wallet.listeners) { try { fn(wallet); } catch (e) { console.error(e); } } };
@@ -775,8 +833,8 @@
       wallet.account = addr64(accounts[0]);
       try { localStorage.setItem("lpwallet", w.id); } catch (_) {}
       if (typeof w.on === "function" && !w.__lpBound) {
-        w.on("accountsChanged", onAccountsChanged);
-        w.on("networkChanged", () => checkChain().then(notify));
+        w.on("accountsChanged", accounts => { if (wallet.wallet === w) onAccountsChanged(accounts); });
+        w.on("networkChanged", () => { if (wallet.wallet === w) checkChain().then(notify); });
         w.__lpBound = true;
       }
       await checkChain();
@@ -799,13 +857,19 @@
     notify();
   }
 
+  let chainCheck = 0;
   async function checkChain() {
-    if (!wallet.wallet) return;
+    const provider = wallet.wallet;
+    const check = ++chainCheck;
+    wallet.chainOk = false;
+    if (!provider) return false;
     try {
-      const id = await wallet.wallet.request({ type: "wallet_requestChainId" });
+      const id = await provider.request({ type: "wallet_requestChainId" });
+      if (check !== chainCheck || provider !== wallet.wallet) return false;
       wallet.chainOk = sameAddr(id, CHAIN_IDS[network]);
+      return wallet.chainOk;
     } catch (_) {
-      wallet.chainOk = true;
+      return false;
     }
   }
 
@@ -838,10 +902,16 @@
 
   /** Sends calls through the wallet. Returns the transaction hash; throws "rejected". */
   async function invoke(calls) {
-    if (!wallet.wallet) throw new Error("rejected");
+    const { wallet: provider, account } = wallet;
+    // Network change notifications may arrive late or not at all.
+    if (!provider || !account || !(await checkChain()) || provider !== wallet.wallet || account !== wallet.account) {
+      notify();
+      toast(`Check your wallet account and ${NETWORK_NAMES[network]} connection before retrying.`, "err");
+      throw new Error("rejected");
+    }
     let res;
     try {
-      res = await wallet.wallet.request({ type: "wallet_addInvokeTransaction", params: { calls } });
+      res = await provider.request({ type: "wallet_addInvokeTransaction", params: { calls } });
     } catch (_) {
       throw new Error("rejected");
     }
@@ -929,6 +999,7 @@
 
   /** Confirmation dialog listing exactly what will be signed. Resolves true/false. */
   function confirmDialog(title, rows, opts = {}) {
+    const { wallet: provider, account } = wallet;
     return new Promise((resolve) => {
       const list = el("dl", { className: "kv" });
       for (const [k, v] of rows) list.append(el("dt", { text: k }), el("dd", { text: v }));
@@ -940,7 +1011,11 @@
         list,
         el("div", { className: "row-wrap end" }, cancel, ok));
       const done = (v) => { d.close(); d.remove(); resolve(v); };
-      ok.addEventListener("click", () => done(true));
+      ok.addEventListener("click", () => {
+        const unchanged = provider === wallet.wallet && account === wallet.account;
+        if (!unchanged) toast("Wallet changed. Review your action again.", "err");
+        done(unchanged);
+      });
       cancel.addEventListener("click", () => done(false));
       d.addEventListener("cancel", (e) => { e.preventDefault(); done(false); });
       document.body.appendChild(d);

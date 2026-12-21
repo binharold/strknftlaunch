@@ -43,6 +43,8 @@
       </a>
       <nav class="topnav" aria-label="Primary">
         <a href="index.html#explore" aria-current="page">Explore</a>
+        <a href="activity.html">Activity</a>
+        <a href="portfolio.html">My NFTs</a>
         <a href="create.html">Launch</a>
         <a href="tools.html">Tools</a>
         <a href="manage.html">My collections</a>
@@ -62,6 +64,12 @@
             <a class="btn btn-primary btn-lg" href="create.html">Launch a collection</a>
             <a class="btn btn-ghost btn-lg" href="#explore">Explore drops</a>
           </div>
+          <div class="hero-quick-wrap">
+            <a class="hero-quick-pill" href="create.html#quick">
+              <span class="hero-quick-tag">Express · 60s</span>
+              <span>Single artwork? Quick Launch an edition →</span>
+            </a>
+          </div>
           <ul class="hero-proof" aria-label="Protocol guarantees">
             <li>ERC-721 + ERC-2981</li>
             <li>Zero contract custody</li>
@@ -72,7 +80,7 @@
           <div class="quantum-aura"></div>
           <img class="quantum-orbit" src="assets/quantum-rings.svg" width="560" height="560" alt="">
           <img class="quantum-core" src="assets/quantum-hero.webp" width="400" height="400" alt="" decoding="async" fetchpriority="high">
-          <div class="stage-meta stage-meta-top"><span>|0⟩ + |1⟩ · superposed</span><span>Cairo 2.18</span></div>
+          <div class="stage-meta stage-meta-top"><span>|0⟩ + |1⟩ · superposed</span><span>Cairo · Scarb 2.22</span></div>
           <div class="stage-meta stage-meta-bottom"><span>STRK settlement</span><span>1 tx</span><span>ERC-721</span></div>
         </div>
       </div>
@@ -104,6 +112,10 @@
           <span class="eyebrow">Explore</span>
           <h2>All collections</h2>
           <p>Every collection launched on the platform, newest first, read live from Starknet.</p>
+        </div>
+        <div class="row-wrap">
+          <a class="btn btn-ghost btn-sm" href="creator.html">Find a creator</a>
+          <a class="btn btn-ghost btn-sm" href="activity.html">Live activity ↗</a>
         </div>
       </div>
       <div class="toolbar">
@@ -146,6 +158,46 @@
       <div class="more"><button class="btn btn-ghost" id="moreBtn" type="button" hidden>Load more</button></div>
     </section>
 
+    <section class="section" id="launchPaths">
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">Creator paths</span>
+          <h2>Choose your launch path</h2>
+          <p>From a single-artwork STRK edition in under a minute to a layered generative drop or scheduled hidden reveal.</p>
+        </div>
+        <a class="btn btn-ghost btn-sm" href="tools.html#rarity">Custom rarity →</a>
+      </div>
+      <div class="launch-paths">
+        <a class="launch-path-card hud" href="create.html#quick">
+          <div class="launch-path-top">
+            <span class="launch-path-kicker">01 · Express</span>
+            <span class="chip chip-live">~60 sec</span>
+          </div>
+          <h3>Express Edition · Quick Launch</h3>
+          <p>Single artwork, price in STRK, and edition size. On-chain metadata generated automatically in 60 seconds.</p>
+          <span class="launch-path-cta">Quick Launch edition <span aria-hidden="true">→</span></span>
+        </a>
+        <a class="launch-path-card" href="tools.html#gen">
+          <div class="launch-path-top">
+            <span class="launch-path-kicker">02 · Studio</span>
+            <span class="chip chip-upcoming">Layer engine</span>
+          </div>
+          <h3>Generative Layer Collection</h3>
+          <p>Drop trait subfolders with rarity weights (<code class="inline-code">#20</code>, <code class="inline-code">#0.5</code>), preview combinations, and export images + metadata.</p>
+          <span class="launch-path-cta">Open Layer Builder <span aria-hidden="true">→</span></span>
+        </a>
+        <a class="launch-path-card" href="create.html">
+          <div class="launch-path-top">
+            <span class="launch-path-kicker">03 · Full wizard</span>
+            <span class="chip">5 steps</span>
+          </div>
+          <h3>Scheduled Hidden-Reveal Drop</h3>
+          <p>Full 5-step launch wizard with anti-snipe placeholder, countdown timer, and permanent metadata freeze.</p>
+          <span class="launch-path-cta">Open 5-step wizard <span aria-hidden="true">→</span></span>
+        </a>
+      </div>
+    </section>
+
     <section class="section" id="genesis">
       <div class="section-head">
         <div>
@@ -162,6 +214,7 @@
       </div>
 
       <div class="genesis-card hud">
+        <div class="genesis-live-bar" id="genesisLiveBar" hidden></div>
         <div class="genesis-meta">
           <span class="chip">3,333 Supply</span>
           <span class="chip">33 STRK</span>

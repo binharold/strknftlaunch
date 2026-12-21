@@ -13,7 +13,7 @@ Launch ERC-721 collections in minutes with no code and no approval queue — pai
   <img src="https://img.shields.io/badge/Starknet-Cairo%202.22-ec796b?style=for-the-badge" alt="Starknet Cairo 2.22" />
   <img src="https://img.shields.io/badge/OpenZeppelin-4.0.1-38bdf8?style=for-the-badge" alt="OpenZeppelin Cairo 4.0.1" />
   <img src="https://img.shields.io/badge/Foundry%20Tests-105%20Passing-34d399?style=for-the-badge" alt="105 Foundry Tests" />
-  <img src="https://img.shields.io/badge/E2E%20Checks-185%20Passing-34d399?style=for-the-badge" alt="185 E2E Checks" />
+  <a href="https://github.com/binharold/strknftlaunch/actions/workflows/ci.yml"><img src="https://github.com/binharold/strknftlaunch/actions/workflows/ci.yml/badge.svg" alt="Cairo and browser tests" /></a>
   <img src="https://img.shields.io/badge/Frontend-Zero%20Dependencies-0d1118?style=for-the-badge" alt="Zero Dependencies" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-0d1118?style=for-the-badge" alt="MIT License" /></a>
 </p>
@@ -128,8 +128,15 @@ flowchart LR
 
 ## Pages & Trust Model
 
+The community pages read public Starknet data directly. Creator identity is the wallet recorded at launch. A transfer of collection ownership does not change that attribution. Analytics sums the actual STRK amounts and platform fees recorded in each `Minted` event. Unique minters count distinct purchasing wallets, which can differ from current owners. Missing event pages produce a partial report. The activity feed displays the latest 50 events and refreshes every 30 seconds while visible.
+
 | Page | Purpose |
 | :--- | :--- |
+| [My NFTs](site/portfolio.html) | Current holdings across visible collections, with a cancellable full scan for older tokens and direct links to individual NFTs |
+| [Creator profile](site/creator.html) | Public collection showcase by original creator wallet (`?a=0x…`) |
+| [Analytics](site/analytics.html) | Primary sales, platform fees, net payouts and unique minters by creator (`?a=0x…`) |
+| [Activity](site/activity.html) | Recent launches from the registry and confirmed mint events, filterable by type |
+| [Custom Rarity](site/tools.html#rarity) | Build a reproducible distribution from tier counts, image URIs and a creator-selected seed. Export numbered metadata files for reveal. |
 | [`index.html`](site/index.html) | Explore collections (`All` / `Live` / `Upcoming` / `Sold out`, *Verified only* toggle, search by name or `0x` address, sort by newest/price/mints), featured spotlight, protocol telemetry, rules, and FAQ |
 | [`collection.html`](site/collection.html) | Collection profile, Share & Voyager quick actions, live chain countdown, `Max` quantity picker, Sepolia faucet helper, live split bar, `approve + mint` multicall, and NFT gallery (`All` / `Mine` + Prev/Next modal) |
 | [`create.html`](site/create.html) | 5-step launch wizard with auto-saved draft, inline Pinata IPFS uploaders, live URI verification, query-param pre-fill, live card & payout preview, and on-chain profile encoding |

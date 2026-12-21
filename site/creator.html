@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; connect-src https:; font-src 'self'; frame-src https://x.cartridge.gg; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="robots" content="noindex">
+  <title>Creator profile — StarkQuanta</title>
+  <meta name="description" content="Public on-chain creator profile on StarkQuanta. Inspect STRK NFT collections deployed from any Starknet wallet address.">
+  <meta name="theme-color" content="#05060b">
+  <link rel="icon" href="favicon.ico" sizes="48x48">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="creator.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html" aria-label="Home">
+        <img class="brand-mark" src="assets/favicon.svg" width="28" height="28" alt="">
+        <span class="brand-name" data-platform-name>StarkQuanta</span>
+        <span class="net-chip" id="networkBadge">STARKNET</span>
+      </a>
+      <nav class="topnav" aria-label="Primary">
+        <a href="index.html#explore">Explore</a>
+        <a href="activity.html">Activity</a>
+        <a href="portfolio.html">My NFTs</a>
+        <a href="create.html">Launch</a>
+        <a href="tools.html">Tools</a>
+        <a href="manage.html">My collections</a>
+      </nav>
+      <button class="btn btn-ghost btn-sm" id="walletBtn" type="button">Connect wallet</button>
+    </div>
+  </header>
+
+  <main class="section creator-main" id="main">
+    <div id="banners"></div>
+
+    <section class="panel creator-lookup" aria-label="Creator lookup">
+      <form class="creator-lookup-form" id="lookupForm" novalidate>
+        <label class="creator-lookup-label mono" for="lookupInput">Creator lookup</label>
+        <div class="creator-lookup-controls">
+          <input id="lookupInput" type="search" placeholder="Paste Starknet wallet address (0x…)" spellcheck="false" autocomplete="off">
+          <button class="btn btn-ghost" id="lookupBtn" type="submit">View profile</button>
+          <button class="btn btn-ghost" id="myProfileBtn" type="button" hidden>My profile</button>
+        </div>
+      </form>
+      <p class="status" id="lookupStatus" role="status" aria-live="polite"></p>
+    </section>
+
+    <section class="panel hud creator-empty" id="emptyState" hidden>
+      <span class="eyebrow">Public creator profile</span>
+      <h1 id="emptyTitle">Inspect any Starknet creator</h1>
+      <p class="muted" id="emptyText">Enter a Starknet wallet address above to view collections originally deployed from that wallet through the launchpad factory, or connect your wallet to open your own profile.</p>
+      <div class="row-wrap creator-empty-actions">
+        <button class="btn btn-primary" id="emptyConnectBtn" type="button">Connect wallet</button>
+        <a class="btn btn-ghost" href="index.html#explore">Explore collections</a>
+      </div>
+    </section>
+
+    <section class="creator-profile" id="profileSection" hidden aria-label="Creator overview">
+      <div class="creator-shell hud">
+        <div class="media banner-img creator-banner empty" id="creatorBanner">
+          <img id="creatorBannerImg" alt="">
+          <a class="creator-visual-credit mono" id="visualCaption" hidden></a>
+        </div>
+
+        <div class="creator-head">
+          <div class="media avatar creator-avatar" id="creatorAvatar">
+            <img id="creatorAvatarImg" alt="">
+          </div>
+          <div class="creator-identity">
+            <div class="row-wrap creator-kicker-row">
+              <span class="eyebrow">On-chain creator</span>
+              <span class="chip chip-upcoming" id="youChip" hidden>Connected wallet</span>
+            </div>
+            <h1 class="mono" id="creatorTitle">—</h1>
+            <div class="addr-cell creator-addr-row">
+              <span class="mono small muted break" id="creatorAddress"></span>
+              <span id="creatorCopyWrap"></span>
+            </div>
+            <p class="small muted creator-provenance" id="creatorProvenance">Public collections launched by this wallet. Each card shows who owns the collection today.</p>
+          </div>
+        </div>
+
+        <div class="creator-bar">
+          <div class="row-wrap creator-actions">
+            <button class="btn btn-ghost btn-sm" id="shareProfileBtn" type="button">Copy profile link</button>
+            <a class="btn btn-ghost btn-sm" id="analyticsLink">Creator analytics →</a>
+            <a class="btn btn-ghost btn-sm" id="explorerLink" target="_blank" rel="noopener noreferrer">Voyager ↗</a>
+            <a class="btn btn-primary btn-sm" id="manageAllLink" href="manage.html" hidden>Manage my collections</a>
+          </div>
+        </div>
+
+        <div class="creator-stats" id="creatorStats" aria-label="Creator on-chain metrics">
+          <div class="creator-stat">
+            <b id="statDrops">—</b>
+            <span class="creator-stat-label">Public drops</span>
+            <small class="creator-stat-sub mono" id="statDropsSub">Validated STRK collections</small>
+          </div>
+          <div class="creator-stat">
+            <b id="statMinted">—</b>
+            <span class="creator-stat-label">Total minted</span>
+            <small class="creator-stat-sub mono" id="statMintedSub">Across public drops</small>
+          </div>
+          <div class="creator-stat">
+            <b id="statLive">—</b>
+            <span class="creator-stat-label">Live drops</span>
+            <small class="creator-stat-sub mono" id="statLiveSub">On-chain sale state</small>
+          </div>
+          <div class="creator-stat">
+            <b id="statRetained">—</b>
+            <span class="creator-stat-label">Retained as owner</span>
+            <small class="creator-stat-sub mono" id="statRetainedSub">Creator vs current owner</small>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="creator-collections" id="collectionsSection" hidden aria-label="Creator collections">
+      <div class="section-head">
+        <div>
+          <span class="eyebrow">Factory registry</span>
+          <h2>Collections launched</h2>
+          <p id="collectionsSub">Collections originally deployed by this wallet, newest first. Each card notes whether the creator still owns the contract.</p>
+        </div>
+      </div>
+
+      <div class="toolbar" id="collectionsToolbar" hidden>
+        <div class="tabs" role="tablist" aria-label="Filter creator collections by status">
+          <button class="tab is-active" type="button" role="tab" data-filter="all" aria-selected="true">All</button>
+          <button class="tab" type="button" role="tab" data-filter="live" aria-selected="false">Live</button>
+          <button class="tab" type="button" role="tab" data-filter="upcoming" aria-selected="false">Upcoming</button>
+          <button class="tab" type="button" role="tab" data-filter="paused" aria-selected="false">Paused</button>
+          <button class="tab" type="button" role="tab" data-filter="ended" aria-selected="false">Sold out</button>
+        </div>
+        <span class="spacer"></span>
+        <input class="search" id="collectionSearch" type="search" placeholder="Filter by name, symbol or 0x…" autocomplete="off" maxlength="80">
+        <select class="sort-select" id="collectionSort" aria-label="Sort collections">
+          <option value="newest">Newest first</option>
+          <option value="oldest">Oldest first</option>
+          <option value="minted-desc">Most minted</option>
+          <option value="price-asc">Price: low to high</option>
+          <option value="price-desc">Price: high to low</option>
+        </select>
+      </div>
+
+      <div class="grid creator-grid" id="collectionsGrid"></div>
+      <div class="msg creator-msg" id="collectionsMsg" hidden></div>
+      <div class="more"><button class="btn btn-ghost" id="moreBtn" type="button" hidden>Load more</button></div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="footer-inner">
+      <span class="footer-brand"><img class="brand-mark" src="assets/favicon.svg" width="20" height="20" alt=""><span>© <span id="year"></span> <span data-platform-name>StarkQuanta</span> · Built on Starknet</span></span>
+      <span>Factory: <a id="factoryLink" class="mono" target="_blank" rel="noopener noreferrer">—</a></span>
+      <div class="footer-links">
+        <a href="index.html#rules">Rules</a>
+        <a href="index.html#faq">FAQ</a>
+        <a href="guide.html">Guide</a>
+        <a href="tools.html">Creator Studio</a>
+        <a id="xLink" hidden target="_blank" rel="noopener noreferrer">X</a>
+        <a id="discordLink" hidden target="_blank" rel="noopener noreferrer">Discord</a>
+        <a id="sourceLink" hidden target="_blank" rel="noopener noreferrer">Source code</a>
+        <a href="platform.html">Platform admin</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="config.js"></script>
+  <script src="lib.js"></script>
+  <script src="creator.js"></script>
+</body>
+</html>

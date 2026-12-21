@@ -1,6 +1,6 @@
 # Security notes
 
-> **The contracts have not been audited.** They are covered by 105 Starknet Foundry tests and the site by 185 end-to-end checks, but tests are not an audit. Launch with that in mind.
+> **The contracts have not been independently audited.** The [CI workflow](.github/workflows/ci.yml) runs Starknet Foundry tests and browser checks with a simulated wallet and RPC node. These checks cannot establish that all transactions are safe.
 
 ## Reporting a problem
 
@@ -28,7 +28,9 @@ Please do **not** open a public issue for a vulnerability. Use GitHub's private 
 
 ## Site design choices
 
-- Static files only. There is no backend, no cookies, no analytics and no third-party scripts.
+- The site serves static files. Creator Analytics reads public on-chain events through the configured RPC providers. It does not track visits.
+- The wallet must confirm the configured chain ID before each transaction request. If the network cannot be verified, the site stops before requesting a signature.
+- The Custom Rarity configuration contains the seed and artwork locations. Saving it in the browser uses local storage. Keep exported configurations private until reveal and avoid saving on a shared device.
 - Strict Content-Security-Policy:
   - Scripts and styles only from the site itself, no inline scripts.
   - `form-action 'none'`, `frame-ancestors 'none'` (in `_headers` / `vercel.json`).

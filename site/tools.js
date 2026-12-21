@@ -1,13 +1,13 @@
 /* Creator Studio page logic: tabs, Pinata IPFS uploader, offline ZIP generator,
  * live metadata verifier, and STRK launch economics calculator.
- * The Generative tab's logic lives in generative.js. */
+ * The Generative tab's logic lives in generative.js; Custom Rarity lives in rarity.js. */
 (() => {
   "use strict";
   const LP = window.LP;
   const LPT = window.LPTools;
   const { $ } = LP;
 
-  const TABS = ["upload", "gen", "zip", "verify", "calc"];
+  const TABS = ["upload", "gen", "rarity", "zip", "verify", "calc"];
 
   function setTab(name) {
     const active = TABS.includes(name) ? name : "upload";

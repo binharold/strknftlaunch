@@ -30,6 +30,7 @@
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="rarity.css">
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -42,6 +43,8 @@
       </a>
       <nav class="topnav" aria-label="Primary">
         <a href="index.html#explore">Explore</a>
+        <a href="activity.html">Activity</a>
+        <a href="portfolio.html">My NFTs</a>
         <a href="create.html">Launch</a>
         <a href="tools.html" aria-current="page">Tools</a>
         <a href="manage.html">My collections</a>
@@ -55,13 +58,14 @@
       <div>
         <span class="eyebrow">Creator Studio</span>
         <h1>IPFS &amp; Metadata Tools</h1>
-        <p>Prepare your NFT assets without leaving your browser: upload straight to Pinata IPFS, generate a collection from trait layers, build extensionless metadata ZIP folders offline, verify reveal URIs live, and model STRK payouts.</p>
+        <p>Prepare your NFT assets without leaving your browser: upload straight to Pinata IPFS, generate a collection from trait layers, configure custom rarity tiers, build extensionless metadata ZIP folders offline, verify reveal URIs live, and model STRK payouts.</p>
       </div>
     </div>
 
     <div class="tabs studio-tabs" role="tablist" aria-label="Creator Studio tools">
       <button class="tab is-active" type="button" role="tab" id="tabUpload" data-tab="upload" aria-selected="true">IPFS Upload</button>
       <button class="tab" type="button" role="tab" id="tabGen" data-tab="gen" aria-selected="false">Generative</button>
+      <button class="tab" type="button" role="tab" id="tabRarity" data-tab="rarity" aria-selected="false">Custom Rarity</button>
       <button class="tab" type="button" role="tab" id="tabZip" data-tab="zip" aria-selected="false">Metadata ZIP</button>
       <button class="tab" type="button" role="tab" id="tabVerify" data-tab="verify" aria-selected="false">Reveal Verifier</button>
       <button class="tab" type="button" role="tab" id="tabCalc" data-tab="calc" aria-selected="false">STRK Calculator</button>
@@ -285,7 +289,152 @@
       </div>
     </section>
 
-    <!-- 3. Offline Metadata ZIP Generator -->
+    <!-- 3. Custom Rarity Tier Builder (site/rarity.js) -->
+    <section id="panelRarity" class="studio-panel" aria-labelledby="tabRarity" hidden>
+      <div class="panel rarity-config-bar">
+        <div class="rarity-config-meta">
+          <h3>Saved configuration</h3>
+          <span class="chip" id="rConfigBadge">Default preset</span>
+        </div>
+        <div class="rarity-config-actions">
+          <button class="btn btn-ghost btn-sm" id="rSaveLocalBtn" type="button">Save in browser</button>
+          <button class="btn btn-ghost btn-sm" id="rExportConfigBtn" type="button">Export config JSON</button>
+          <button class="btn btn-ghost btn-sm" id="rImportConfigBtn" type="button">Import config JSON</button>
+          <input id="rImportConfigInput" type="file" accept="application/json,.json" hidden>
+          <button class="btn btn-ghost btn-sm" id="rResetBtn" type="button">Reset</button>
+        </div>
+        <p class="status rarity-config-status" id="rConfigStatus" role="status"></p>
+      </div>
+
+      <div class="create-layout">
+        <div class="panel form">
+          <div>
+            <h3>Custom Rarity Builder</h3>
+            <p class="panel-sub">Define 2 to 10 custom rarity tiers with exact quantities and artwork URIs. Shuffle token IDs offline with a reproducible seed and export extensionless <code>metadata/1..N</code> files for reveal.</p>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label for="rName">Collection name</label>
+              <input id="rName" type="text" maxlength="64" placeholder="e.g. Stark Pioneers" spellcheck="false">
+              <span class="hint" id="rNameHint">Token 1 is named “Stark Pioneers #1”.</span>
+            </div>
+            <div class="field">
+              <label for="rSeed">Reproducible seed</label>
+              <div class="row-wrap rarity-seed-row">
+                <input id="rSeed" type="text" maxlength="200" placeholder="Any text or 0x… hash" spellcheck="false" autocomplete="off">
+                <button class="btn btn-ghost btn-sm" id="rRandomSeed" type="button">New seed</button>
+              </div>
+              <span class="hint">Same tier order, quantities and seed always produce the exact same mapping.</span>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="rDesc">Description <span class="muted">(optional)</span></label>
+            <textarea id="rDesc" maxlength="600" placeholder="Shared description written into every token JSON."></textarea>
+          </div>
+
+          <div class="field">
+            <div class="rarity-block-head">
+              <span class="label">Rarity tiers (2 – 10)</span>
+              <div class="row-wrap">
+                <span class="chip" id="rTierCount">3 / 10 tiers</span>
+                <button class="btn btn-ghost btn-sm" id="rAddTierBtn" type="button">+ Add tier</button>
+              </div>
+            </div>
+            <div class="rarity-tier-list" id="rTierList"></div>
+            <span class="hint">Each tier needs a unique name, whole quantity (at least 1), and an <code>ipfs://</code> or <code>https://</code> image URI. Total supply is the exact sum of all tier quantities (max 10,000).</span>
+          </div>
+
+          <div class="rarity-dist-card" id="rDistSummary">
+            <div class="rarity-dist-head">
+              <b>Exact distribution</b>
+              <span class="mono small" id="rTotalSupply">Total supply: 100 NFTs</span>
+            </div>
+            <div class="rarity-dist-bar" id="rDistBar" aria-hidden="true"></div>
+            <ul class="rarity-dist-legend" id="rDistBreakdown"></ul>
+          </div>
+
+          <div class="field">
+            <label for="rTraits">Extra shared traits <span class="muted">(optional, one per line as <code>Trait: Value</code>)</span></label>
+            <textarea id="rTraits" maxlength="1200" placeholder="Network: Starknet&#10;Season: 1"></textarea>
+          </div>
+
+          <div class="banner banner-info">
+            <span class="icon">i</span>
+            <div>
+              <b>Who controls the distribution?</b>
+              <p>You choose the seed and can preview the results. Anyone with your saved configuration can reproduce them. For a hidden reveal, choose a new seed and keep the configuration private until reveal.</p>
+            </div>
+          </div>
+        </div>
+
+        <aside class="sticky">
+          <div class="panel">
+            <h3 id="rJsonTitle">Token #1 JSON preview</h3>
+            <pre class="json-preview mono" id="rJsonPreview">{}</pre>
+            <div class="rarity-fp-box">
+              <span class="rarity-fp-label">Mapping fingerprint (SHA-256)</span>
+              <div class="rarity-fp-row">
+                <span class="rarity-fp-val" id="rFingerprint">—</span>
+                <button class="btn-copy" id="rCopyFingerprint" type="button">Copy</button>
+              </div>
+            </div>
+            <p class="small muted rarity-export-note">ZIP layout: <code>metadata/1</code>, <code>metadata/2</code>, … (no <code>.json</code> extension). Extract and upload the <code>metadata/</code> folder to IPFS, then paste its <code>ipfs://&lt;CID&gt;/</code> link in Launch or Reveal.</p>
+            <button class="btn btn-primary btn-lg btn-block" id="rExportZipBtn" type="button">Download metadata.zip (1..N)</button>
+            <p class="status" id="rExportStatus" role="status"></p>
+            <a class="btn btn-ghost btn-block" id="rLaunch" href="create.html" hidden>Use name and supply in Launch →</a>
+          </div>
+        </aside>
+      </div>
+
+      <div class="panel" id="rPreviewPanel">
+        <div class="rarity-preview-bar">
+          <div>
+            <h3>Shuffled per-ID preview</h3>
+            <p class="small muted">Inspect deterministic token-to-tier assignments in order. Click any token to view its exact metadata JSON.</p>
+          </div>
+          <div class="rarity-preview-controls">
+            <select id="rPreviewFilter" aria-label="Filter preview by rarity tier">
+              <option value="all">All tiers</option>
+            </select>
+            <button class="btn btn-ghost btn-sm" id="rPreviewPrev" type="button">← Prev</button>
+            <span class="mono small muted" id="rPreviewPage">—</span>
+            <button class="btn btn-ghost btn-sm" id="rPreviewNext" type="button">Next →</button>
+          </div>
+        </div>
+        <div class="rarity-preview-grid" id="rPreviewGrid"></div>
+        <p class="status" id="rPreviewStatus" role="status"></p>
+      </div>
+
+      <div class="panel" id="rLookupPanel">
+        <h3>Token ID lookup</h3>
+        <p class="panel-sub">Check which rarity tier and image URI a specific token ID receives under the current tier configuration and seed. Runs 100% offline in your browser.</p>
+        <div class="rarity-lookup-row">
+          <div class="field">
+            <label for="rLookupToken">Token ID (1 – <span id="rLookupMax">100</span>)</label>
+            <input id="rLookupToken" type="text" inputmode="numeric" value="1" autocomplete="off">
+          </div>
+          <button class="btn btn-primary" id="rLookupBtn" type="button">Look up Token ID</button>
+        </div>
+        <p class="status" id="rLookupStatus" role="status"></p>
+        <dl class="kv rarity-lookup-result" id="rLookupResult" hidden></dl>
+      </div>
+
+      <div class="panel rarity-guide" id="rRevealGuide">
+        <h3>How to reveal your custom rarity collection</h3>
+        <p class="panel-sub">Follow this workflow to use your exported <code>metadata/1..N</code> ZIP with StarkQuanta’s existing reveal tooling.</p>
+        <ol class="steps">
+          <li><span class="num">01</span><div><b>Upload tier artwork first</b>Upload one image per rarity tier using the <a href="#upload">IPFS Upload</a> tab (or Pinata / Filebase) and paste each <code>ipfs://</code> or <code>https://</code> image URI into your tiers above.</div></li>
+          <li><span class="num">02</span><div><b>Launch hidden until reveal</b>In the <a href="create.html">Launch Wizard</a>, choose <strong>Hidden until reveal</strong> so all minted NFTs display a single placeholder until you reveal. Keep your final seed and exported metadata private until reveal time.</div></li>
+          <li><span class="num">03</span><div><b>Export &amp; upload the extensionless metadata folder</b>Click <strong>Download metadata.zip</strong>, extract it, and pin the <code>metadata/</code> folder (containing files <code>1</code> through <code>N</code> with no <code>.json</code> extension) to IPFS to get your <code>ipfs://&lt;CID&gt;/</code> base URI.</div></li>
+          <li><span class="num">04</span><div><b>Verify before revealing</b>Test your <code>ipfs://&lt;CID&gt;/</code> base URI in the <a href="#verify">Reveal Verifier</a> tab to confirm token <code>#1</code> resolves cleanly with no <code>.json</code> suffix mismatch.</div></li>
+          <li><span class="num">05</span><div><b>Reveal in My Collections</b>Open <a href="manage.html">My collections</a>, paste your <code>ipfs://&lt;CID&gt;/</code> base URI (ending with <code>/</code>), and run <strong>Reveal</strong>. Export your config JSON above if you want to archive or share the exact seed and tier setup.</div></li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- 4. Offline Metadata ZIP Generator -->
     <section id="panelZip" class="studio-panel" aria-labelledby="tabZip" hidden>
       <div class="create-layout">
         <div class="panel form">
@@ -501,6 +650,7 @@
   <script src="lib.js"></script>
   <script src="ipfs-tools.js"></script>
   <script src="generative.js"></script>
+  <script src="rarity.js"></script>
   <script src="tools.js"></script>
 </body>
 </html>

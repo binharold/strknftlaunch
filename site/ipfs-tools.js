@@ -199,31 +199,51 @@
   // ------------------------------------------------------------------
   const SEED_DOMAIN = "starkquanta-genesis-v1:";
 
-  function normalizeGenesisSeed(input) {
+  function normalizeSeed(input, {
+    emptyError = "Enter a seed.",
+    hexError = "A hex seed is 0x followed by up to 64 hex digits.",
+  } = {}) {
     const s = String(input == null ? "" : input).trim();
-    if (!s) return { ok: false, empty: true, error: "Enter the announced Starknet block hash." };
+    if (!s) return { ok: false, empty: true, error: emptyError };
     if (/^0x/i.test(s)) {
       const h = s.slice(2).toLowerCase().replace(/^0+(?=.)/, "");
-      if (!/^[0-9a-f]{1,64}$/.test(h)) return { ok: false, error: "A block hash is 0x followed by up to 64 hex digits." };
+      if (!/^[0-9a-f]{1,64}$/.test(h)) return { ok: false, error: hexError };
       return { ok: true, seed: "0x" + h.padStart(64, "0"), kind: "block-hash" };
     }
     if (s.length > 200) return { ok: false, error: "Seed text is too long (200 characters max)." };
     return { ok: true, seed: s, kind: "text" };
   }
 
-  function randomGenesisSeed() {
+  function normalizeGenesisSeed(input) {
+    return normalizeSeed(input, {
+      emptyError: "Enter the announced Starknet block hash.",
+      hexError: "A block hash is 0x followed by up to 64 hex digits.",
+    });
+  }
+
+  function randomSeed() {
     const b = new Uint8Array(32);
     crypto.getRandomValues(b);
     return "0x" + Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+  }
+
+  function randomGenesisSeed() {
+    return randomSeed();
   }
 
   async function sha256(bytes) {
     return new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
   }
 
-  /** Deterministic uint32 stream: SHA-256 in counter mode over the seed key. */
-  async function seededRng(seed) {
-    const key = await sha256(new TextEncoder().encode(SEED_DOMAIN + seed));
+  async function sha256Hex(input) {
+    const bytes = input instanceof Uint8Array ? input : new TextEncoder().encode(String(input || ""));
+    const digest = await sha256(bytes);
+    return "0x" + Array.from(digest, (x) => x.toString(16).padStart(2, "0")).join("");
+  }
+
+  /** Deterministic uint32 stream: SHA-256 in counter mode over the domain-separated seed key. */
+  async function seededRng(seed, domain = SEED_DOMAIN) {
+    const key = await sha256(new TextEncoder().encode(String(domain) + seed));
     const input = new Uint8Array(key.length + 4);
     input.set(key, 0);
     const view = new DataView(input.buffer);
@@ -249,6 +269,49 @@
     };
   }
 
+  /** Deterministic Fisher–Yates shuffle using SHA-256 CTR PRNG. Returns a new shuffled array. */
+  async function shuffleDeck(items, seed, domain = SEED_DOMAIN) {
+    const deck = items.slice();
+    if (deck.length <= 1) return deck;
+    const randomInt = await seededRng(seed, domain);
+    for (let i = deck.length - 1; i > 0; i--) {
+      const j = await randomInt(i + 1);
+      const tmp = deck[i];
+      deck[i] = deck[j];
+      deck[j] = tmp;
+    }
+    return deck;
+  }
+
+  /** Validates an ipfs:// or https:// image URI (no network call, strict scheme allowlist). */
+  function validateImageUri(uri) {
+    const u = String(uri == null ? "" : uri).trim();
+    if (!u) return { ok: false, empty: true, error: "Enter an ipfs:// or https:// image URI." };
+    if (u.length > 1024) return { ok: false, error: "Image URI is too long (1,024 characters max)." };
+    if (/\s/.test(u)) return { ok: false, error: "Image URI cannot contain spaces." };
+    if (/^ipfs:\/\//i.test(u)) {
+      const rest = u.slice(7);
+      if (!rest || rest === "ipfs/" || rest.includes("..") || rest.includes("//")) {
+        return { ok: false, error: "Enter a valid ipfs://<CID> or ipfs://<CID>/file.png URI." };
+      }
+      const normalized = "ipfs://" + rest;
+      if (!/^ipfs:\/\/[A-Za-z0-9][A-Za-z0-9._~%\-\/]*$/.test(normalized)) {
+        return { ok: false, error: "IPFS URI contains unsupported characters." };
+      }
+      return { ok: true, uri: normalized, scheme: "ipfs" };
+    }
+    if (/^https:\/\//i.test(u)) {
+      const safe = LP.safeUrl(u);
+      if (!safe) return { ok: false, error: "Enter a valid https:// URL without embedded credentials." };
+      return { ok: true, uri: safe, scheme: "https" };
+    }
+    return { ok: false, error: "Image URI must start with ipfs:// or https://." };
+  }
+
+  function slugifyName(name, fallback = "collection") {
+    return String(name || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || fallback;
+  }
+
   const shuffleCache = new Map();
 
   /** Seeded Fisher–Yates over the 3,333 tier deck. Returns tiers in token order (index 0 = token #1). */
@@ -256,23 +319,17 @@
     const norm = normalizeGenesisSeed(seedInput);
     if (!norm.ok) throw new Error(norm.error);
     if (shuffleCache.has(norm.seed)) return shuffleCache.get(norm.seed);
-    const deck = [];
+    const ordered = [];
     for (const t of PQ_GENESIS_TIERS) {
-      for (let k = 0; k < t.count; k++) deck.push(t);
+      for (let k = 0; k < t.count; k++) ordered.push(t);
     }
-    const randomInt = await seededRng(norm.seed);
-    for (let i = deck.length - 1; i > 0; i--) {
-      const j = await randomInt(i + 1);
-      const tmp = deck[i];
-      deck[i] = deck[j];
-      deck[j] = tmp;
-    }
-    const fp = await sha256(new TextEncoder().encode(deck.map((t) => t.slug).join("\n")));
+    const deck = await shuffleDeck(ordered, norm.seed, SEED_DOMAIN);
+    const fingerprint = await sha256Hex(deck.map((t) => t.slug).join("\n"));
     const result = Object.freeze({
       seed: norm.seed,
       kind: norm.kind,
       tiers: Object.freeze(deck),
-      fingerprint: "0x" + Array.from(fp, (x) => x.toString(16).padStart(2, "0")).join(""),
+      fingerprint,
     });
     if (shuffleCache.size > 8) shuffleCache.clear();
     shuffleCache.set(norm.seed, result);
@@ -541,8 +598,15 @@
     buildZip,
     crc32,
     sha256,
+    sha256Hex,
     downloadBlob,
     parseAttributesText,
+    normalizeSeed,
+    randomSeed,
+    seededRng,
+    shuffleDeck,
+    validateImageUri,
+    slugifyName,
     PQ_GENESIS_TIERS,
     GENESIS_SUPPLY,
     generateMetadataFiles,

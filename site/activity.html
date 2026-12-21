@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; connect-src https:; font-src 'self'; frame-src https://x.cartridge.gg; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>Live Activity — StarkQuanta</title>
+  <meta name="description" content="Live feed of new NFT collection launches and paid STRK mints across StarkQuanta on Starknet.">
+  <link rel="canonical" href="https://starkquanta.com/activity">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="StarkQuanta">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:url" content="https://starkquanta.com/activity">
+  <meta property="og:title" content="Live Activity — StarkQuanta">
+  <meta property="og:description" content="Live feed of new NFT collection launches and paid STRK mints across StarkQuanta on Starknet.">
+  <meta property="og:image" content="https://starkquanta.com/assets/og-image.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="StarkQuanta — NFT launchpad on Starknet">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Live Activity — StarkQuanta">
+  <meta name="twitter:description" content="Live feed of new NFT collection launches and paid STRK mints across StarkQuanta on Starknet.">
+  <meta name="twitter:image" content="https://starkquanta.com/assets/og-image.jpg">
+  <meta name="twitter:image:alt" content="StarkQuanta — NFT launchpad on Starknet">
+  <meta name="theme-color" content="#05060b">
+  <link rel="icon" href="favicon.ico" sizes="48x48">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="activity.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html" aria-label="Home">
+        <img class="brand-mark" src="assets/favicon.svg" width="28" height="28" alt="">
+        <span class="brand-name" data-platform-name>StarkQuanta</span>
+        <span class="net-chip" id="networkBadge">STARKNET</span>
+      </a>
+      <nav class="topnav" aria-label="Primary">
+        <a href="index.html#explore">Explore</a>
+        <a href="activity.html" aria-current="page">Activity</a>
+        <a href="portfolio.html">My NFTs</a>
+        <a href="create.html">Launch</a>
+        <a href="tools.html">Tools</a>
+        <a href="manage.html">My collections</a>
+      </nav>
+      <button class="btn btn-ghost btn-sm" id="walletBtn" type="button">Connect wallet</button>
+    </div>
+  </header>
+
+  <main class="section" id="main">
+    <div class="section-head page-hero activity-hero">
+      <div>
+        <span class="eyebrow">On-chain feed</span>
+        <h1>Live Activity</h1>
+        <p>Newest collection launches and paid STRK mints across registered launchpad collections on Starknet.</p>
+      </div>
+      <div class="activity-hero-actions">
+        <span class="activity-live-pill is-loading" id="activityStatusPill" role="status" aria-live="polite">Loading…</span>
+        <button class="btn btn-ghost btn-sm" id="refreshBtn" type="button">Refresh</button>
+      </div>
+    </div>
+
+    <div id="banners" aria-live="polite"></div>
+
+    <section class="activity-stats" id="activityStats" aria-label="Activity summary">
+      <div class="activity-stat"><b id="statTotal">—</b><span>Recent events</span></div>
+      <div class="activity-stat"><b id="statMints">—</b><span>Mints</span></div>
+      <div class="activity-stat"><b id="statLaunches">—</b><span>Launches</span></div>
+      <div class="activity-stat"><b id="statBlock">—</b><span>Latest block</span></div>
+    </section>
+
+    <div class="toolbar activity-toolbar">
+      <div class="tabs" id="activityFilters" role="tablist" aria-label="Filter activity by type">
+        <button class="tab is-active" type="button" role="tab" data-filter="all" aria-selected="true">All <span class="tab-count" id="countAll">0</span></button>
+        <button class="tab" type="button" role="tab" data-filter="mint" aria-selected="false">Mints <span class="tab-count" id="countMint">0</span></button>
+        <button class="tab" type="button" role="tab" data-filter="launch" aria-selected="false">Launches <span class="tab-count" id="countLaunch">0</span></button>
+      </div>
+      <div class="activity-meta-bar">
+        <span class="small muted mono" id="lastUpdated">Reading Starknet…</span>
+        <span class="small muted mono" id="autoRefreshNote">Auto-refresh: 30s</span>
+      </div>
+    </div>
+
+    <div class="activity-list" id="activityLoading" aria-busy="true" aria-label="Loading live activity">
+      <div class="activity-row skeleton" aria-hidden="true"><div class="skel-avatar"></div><div class="skel-body"><span class="skel-line w-lg"></span><span class="skel-line w-md"></span></div><div class="skel-aside"><span class="skel-line w-sm"></span><span class="skel-line w-xs"></span></div></div>
+      <div class="activity-row skeleton" aria-hidden="true"><div class="skel-avatar"></div><div class="skel-body"><span class="skel-line w-md"></span><span class="skel-line w-lg"></span></div><div class="skel-aside"><span class="skel-line w-sm"></span><span class="skel-line w-xs"></span></div></div>
+      <div class="activity-row skeleton" aria-hidden="true"><div class="skel-avatar"></div><div class="skel-body"><span class="skel-line w-lg"></span><span class="skel-line w-sm"></span></div><div class="skel-aside"><span class="skel-line w-sm"></span><span class="skel-line w-xs"></span></div></div>
+      <div class="activity-row skeleton" aria-hidden="true"><div class="skel-avatar"></div><div class="skel-body"><span class="skel-line w-md"></span><span class="skel-line w-md"></span></div><div class="skel-aside"><span class="skel-line w-sm"></span><span class="skel-line w-xs"></span></div></div>
+    </div>
+
+    <ol class="activity-list" id="activityFeed" aria-label="Recent launches and mints" hidden></ol>
+
+    <div class="msg activity-empty" id="activityEmpty" hidden></div>
+  </main>
+
+  <footer>
+    <div class="footer-inner">
+      <span class="footer-brand"><img class="brand-mark" src="assets/favicon.svg" width="20" height="20" alt=""><span>© <span id="year"></span> <span data-platform-name>StarkQuanta</span> · Built on Starknet</span></span>
+      <span>Factory: <a id="factoryLink" class="mono" target="_blank" rel="noopener noreferrer">—</a></span>
+      <div class="footer-links">
+        <a href="index.html#rules">Rules</a>
+        <a href="index.html#faq">FAQ</a>
+        <a href="guide.html">Guide</a>
+        <a href="tools.html">Creator Studio</a>
+        <a id="xLink" hidden target="_blank" rel="noopener noreferrer">X</a>
+        <a id="discordLink" hidden target="_blank" rel="noopener noreferrer">Discord</a>
+        <a id="sourceLink" hidden target="_blank" rel="noopener noreferrer">Source code</a>
+        <a href="platform.html">Platform admin</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="config.js"></script>
+  <script src="lib.js"></script>
+  <script src="events.js"></script>
+  <script src="activity.js"></script>
+</body>
+</html>

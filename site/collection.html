@@ -40,6 +40,8 @@
       </a>
       <nav class="topnav" aria-label="Primary">
         <a href="index.html#explore">Explore</a>
+        <a href="activity.html">Activity</a>
+        <a href="portfolio.html">My NFTs</a>
         <a href="create.html">Launch</a>
         <a href="tools.html">Tools</a>
         <a href="manage.html">My collections</a>
@@ -104,6 +106,7 @@
           </div>
           <p class="small muted" id="walletLine"></p>
           <p class="status" id="mintStatus" role="status" aria-live="polite"></p>
+          <div class="post-mint-card hud" id="postMintCard" hidden></div>
           <p class="small muted">Your wallet shows an exact STRK approval and the mint as one transaction. Nothing else is approved.</p>
           <a class="btn btn-ghost btn-sm" id="manageLink" hidden>Manage this collection</a>
         </aside>
@@ -170,6 +173,29 @@
       </div>
     </div>
   </dialog>
+
+  <dialog class="dialog share-dialog" id="shareDialog">
+    <div class="dialog-head">
+      <h3>Share collection</h3>
+      <button class="dialog-x" id="shareClose" type="button" aria-label="Close">×</button>
+    </div>
+    <div class="share-preview-wrap">
+      <canvas class="share-canvas" id="shareCanvas" width="1200" height="630"></canvas>
+    </div>
+    <div class="row-wrap share-actions">
+      <button class="btn btn-primary btn-sm" id="shareDownloadBtn" type="button">Download PNG</button>
+      <a class="btn btn-ghost btn-sm" id="sharePostXBtn" href="https://x.com/intent/tweet" target="_blank" rel="noopener noreferrer">Post on X ↗</a>
+      <button class="btn btn-ghost btn-sm" id="shareCopyBtn" type="button">Copy link</button>
+    </div>
+  </dialog>
+
+  <div class="mobile-mint-bar" id="mobileMintBar" hidden>
+    <div class="mobile-mint-info">
+      <span class="mobile-mint-status" id="mmStatus">—</span>
+      <b class="mobile-mint-price" id="mmPrice">—</b>
+    </div>
+    <button class="btn btn-primary" id="mmActionBtn" type="button" disabled>Loading…</button>
+  </div>
 
   <footer>
     <div class="footer-inner">

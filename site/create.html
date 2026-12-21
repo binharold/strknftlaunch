@@ -42,6 +42,8 @@
       </a>
       <nav class="topnav" aria-label="Primary">
         <a href="index.html#explore">Explore</a>
+        <a href="activity.html">Activity</a>
+        <a href="portfolio.html">My NFTs</a>
         <a href="create.html" aria-current="page">Launch</a>
         <a href="tools.html">Tools</a>
         <a href="manage.html">My collections</a>
@@ -76,168 +78,231 @@
       </div>
     </div>
 
+    <div class="launch-modes" id="launchModes" role="tablist" aria-label="Launch mode">
+      <button class="launch-mode-card is-active" id="modeFullBtn" type="button" role="tab" aria-selected="true">
+        <b>Full 5-Step Wizard</b>
+        <span>Complete control over reveal mechanics, metadata folders, scheduled countdown, and social links.</span>
+      </button>
+      <button class="launch-mode-card" id="modeQuickBtn" type="button" role="tab" aria-selected="false">
+        <b>⚡ Quick Launch (60s Edition)</b>
+        <span>One artwork, STRK price, and edition supply. On-chain metadata built automatically — no ZIP or IPFS folder needed.</span>
+      </button>
+    </div>
+
     <div class="create-layout">
-      <form class="form" id="createForm" novalidate autocomplete="off">
-        <fieldset>
-          <legend><span class="num chip">1</span> Collection</legend>
-          <div class="field-row">
-            <div class="field">
-              <label for="fName">Name</label>
-              <input id="fName" type="text" maxlength="64" placeholder="e.g. Superposed" spellcheck="false">
-              <span class="error" id="eName"></span>
-            </div>
-            <div class="field">
-              <label for="fSymbol">Symbol</label>
-              <input id="fSymbol" type="text" maxlength="16" placeholder="e.g. QBIT" spellcheck="false">
-              <span class="error" id="eSymbol"></span>
-            </div>
-          </div>
-          <div class="field">
-            <label for="fDesc">Description</label>
-            <textarea id="fDesc" maxlength="900" placeholder="What is this collection about? Shown on your mint page."></textarea>
-            <span class="counter" id="cDesc"></span>
-            <span class="error" id="eDesc"></span>
-          </div>
-        </fieldset>
+      <div class="create-form-col form">
+        <nav class="wizard-stepper" id="wizardStepper" aria-label="Launch steps">
+          <button type="button" class="wizard-step is-active" data-step="1" aria-current="step">
+            <span class="wizard-step-num">1</span>
+            <span class="wizard-step-label">Collection</span>
+          </button>
+          <button type="button" class="wizard-step" data-step="2">
+            <span class="wizard-step-num">2</span>
+            <span class="wizard-step-label">Artwork</span>
+          </button>
+          <button type="button" class="wizard-step" data-step="3">
+            <span class="wizard-step-num">3</span>
+            <span class="wizard-step-label">Metadata</span>
+          </button>
+          <button type="button" class="wizard-step" data-step="4">
+            <span class="wizard-step-num">4</span>
+            <span class="wizard-step-label">Sale</span>
+          </button>
+          <button type="button" class="wizard-step" data-step="5">
+            <span class="wizard-step-num">5</span>
+            <span class="wizard-step-label">Launch</span>
+          </button>
+        </nav>
 
-        <fieldset>
-          <legend><span class="num chip">2</span> Artwork &amp; links</legend>
-          <div class="field">
-            <label for="fImage">Collection image</label>
-            <div class="input-action">
-              <input id="fImage" type="text" placeholder="ipfs://… or https://…" spellcheck="false">
-              <button class="btn btn-ghost btn-sm" id="uploadImageBtn" type="button">Upload</button>
-              <input id="uploadImageFile" type="file" accept="image/*" hidden>
-            </div>
-            <span class="hint">Square image shown on cards and your page. Paste an ipfs:// link or upload directly via Pinata.</span>
-            <span class="error" id="eImage"></span>
-          </div>
-          <div class="field">
-            <label for="fBanner">Banner image <span class="muted">(optional)</span></label>
-            <div class="input-action">
-              <input id="fBanner" type="text" placeholder="ipfs://… or https://…" spellcheck="false">
-              <button class="btn btn-ghost btn-sm" id="uploadBannerBtn" type="button">Upload</button>
-              <input id="uploadBannerFile" type="file" accept="image/*" hidden>
-            </div>
-            <span class="error" id="eBanner"></span>
-          </div>
-          <details class="inline-pinata" id="inlinePinataBox">
-            <summary>Direct IPFS upload with Pinata JWT <span class="muted">(optional)</span></summary>
-            <div class="inline-pinata-body">
-              <p class="small muted">To upload files straight from this form, paste a Pinata JWT (saved only in sessionStorage for this tab) or use the full <a href="tools.html#upload">Creator Studio uploader</a>.</p>
-              <div class="row-wrap">
-                <input id="inlinePinataJwt" type="password" placeholder="Pinata JWT (eyJ…)" autocomplete="off" spellcheck="false">
-                <button class="btn btn-ghost btn-sm" id="inlinePinataSave" type="button">Save JWT</button>
+        <form class="form" id="createForm" novalidate autocomplete="off">
+          <fieldset id="step1">
+            <legend><span class="num chip" id="legNum1">1</span> <span id="legTitle1">Collection</span></legend>
+            <div class="field-row">
+              <div class="field">
+                <label for="fName">Name</label>
+                <input id="fName" type="text" maxlength="64" placeholder="e.g. Superposed" spellcheck="false">
+                <span class="error" id="eName"></span>
               </div>
-              <p class="status" id="inlinePinataStatus" role="status"></p>
+              <div class="field">
+                <label for="fSymbol">Symbol</label>
+                <input id="fSymbol" type="text" maxlength="16" placeholder="e.g. QBIT" spellcheck="false">
+                <span class="error" id="eSymbol"></span>
+              </div>
             </div>
+            <div class="field" id="optDescField">
+              <label for="fDesc">Description</label>
+              <textarea id="fDesc" maxlength="900" placeholder="What is this collection about? Shown on your mint page."></textarea>
+              <span class="counter" id="cDesc"></span>
+              <span class="error" id="eDesc"></span>
+            </div>
+            <div class="wizard-nav">
+              <span class="small muted mono">Step 1 of 5</span>
+              <button class="btn btn-ghost btn-sm" type="button" data-next-step="2">Continue to Step 2 →</button>
+            </div>
+          </fieldset>
+
+          <fieldset id="step2">
+            <legend><span class="num chip" id="legNum2">2</span> <span id="legTitle2">Artwork &amp; links</span></legend>
+            <div class="field" id="imageUploadField">
+              <label for="fImage">Collection image</label>
+              <div class="input-action" id="imageDropArea">
+                <input id="fImage" type="text" placeholder="ipfs://… or https://…" spellcheck="false">
+                <button class="btn btn-ghost btn-sm" id="uploadImageBtn" type="button">Upload</button>
+                <input id="uploadImageFile" type="file" accept="image/*" hidden>
+              </div>
+              <span class="hint">Square image shown on cards and your page. Paste an ipfs:// link, upload, or drag &amp; drop an image file via Pinata.</span>
+              <span class="error" id="eImage"></span>
+            </div>
+            <div class="field" id="optBannerField">
+              <label for="fBanner">Banner image <span class="muted">(optional)</span></label>
+              <div class="input-action">
+                <input id="fBanner" type="text" placeholder="ipfs://… or https://…" spellcheck="false">
+                <button class="btn btn-ghost btn-sm" id="uploadBannerBtn" type="button">Upload</button>
+                <input id="uploadBannerFile" type="file" accept="image/*" hidden>
+              </div>
+              <span class="error" id="eBanner"></span>
+            </div>
+            <details class="inline-pinata" id="inlinePinataBox">
+              <summary>Direct IPFS upload with Pinata JWT <span class="muted">(optional)</span></summary>
+              <div class="inline-pinata-body">
+                <p class="small muted">To upload files straight from this form, paste a Pinata JWT (saved only in sessionStorage for this tab) or use the full <a href="tools.html#upload">Creator Studio uploader</a>.</p>
+                <div class="row-wrap">
+                  <input id="inlinePinataJwt" type="password" placeholder="Pinata JWT (eyJ…)" autocomplete="off" spellcheck="false">
+                  <button class="btn btn-ghost btn-sm" id="inlinePinataSave" type="button">Save JWT</button>
+                </div>
+                <p class="status" id="inlinePinataStatus" role="status"></p>
+              </div>
+            </details>
+            <div class="field-row three" id="optSocialRow">
+              <div class="field">
+                <label for="fWebsite">Website <span class="muted">(optional)</span></label>
+                <input id="fWebsite" type="text" placeholder="https://…" spellcheck="false">
+                <span class="error" id="eWebsite"></span>
+              </div>
+              <div class="field">
+                <label for="fX">X / Twitter <span class="muted">(optional)</span></label>
+                <input id="fX" type="text" placeholder="@handle" spellcheck="false">
+                <span class="error" id="eX"></span>
+              </div>
+              <div class="field">
+                <label for="fDiscord">Discord <span class="muted">(optional)</span></label>
+                <input id="fDiscord" type="text" placeholder="https://discord.gg/…" spellcheck="false">
+                <span class="error" id="eDiscord"></span>
+              </div>
+            </div>
+            <span class="hint" id="optStep2Hint">These details are stored on-chain inside your collection (no server). You can edit them later.</span>
+            <div class="wizard-nav">
+              <span class="small muted mono">Step 2 of 5</span>
+              <button class="btn btn-ghost btn-sm" type="button" data-next-step="3">Continue to Step 3 →</button>
+            </div>
+          </fieldset>
+
+          <fieldset id="step3">
+            <legend><span class="num chip">3</span> Token metadata</legend>
+            <div class="choice">
+              <label><input type="radio" name="mode" value="hidden" checked><div><b>Hidden until reveal (recommended)</b><span>Every NFT shows the same placeholder until you reveal. Nobody can snipe rare pieces in advance.</span></div></label>
+              <label><input type="radio" name="mode" value="revealed"><div><b>Revealed from the start</b><span>Your final metadata folder is ready now. Each NFT shows its own image immediately.</span></div></label>
+            </div>
+            <div class="field" id="hiddenBox">
+              <div class="choice">
+                <label><input type="radio" name="hiddenSrc" value="auto" checked><div><b>Use the collection image as the placeholder</b><span>We store a small placeholder metadata on-chain for you.</span></div></label>
+                <label><input type="radio" name="hiddenSrc" value="custom"><div><b>My own pre-reveal metadata</b><span>Link to a single JSON file (e.g. ipfs://…/hidden.json).</span></div></label>
+              </div>
+              <div class="input-action">
+                <input id="fHiddenUri" type="text" placeholder="ipfs://…/hidden.json" spellcheck="false" hidden>
+                <button class="btn btn-ghost btn-sm" id="testHiddenBtn" type="button" hidden>Test URI</button>
+              </div>
+              <div id="hiddenVerifyResult" class="verify-wrap" hidden></div>
+              <span class="error" id="eHiddenUri"></span>
+            </div>
+            <div class="field" id="baseBox" hidden>
+              <label for="fBaseUri">Metadata folder (base URI)</label>
+              <div class="input-action">
+                <input id="fBaseUri" type="text" placeholder="ipfs://<folder CID>/" spellcheck="false">
+                <button class="btn btn-ghost btn-sm" id="testBaseBtn" type="button">Test URI</button>
+              </div>
+              <span class="hint">Must end with “/”. Token 7 will read &lt;base URI&gt;7. Files are named 1, 2, 3… (no .json). <a href="tools.html#zip">Generate extensionless metadata ZIP →</a></span>
+              <div id="baseVerifyResult" class="verify-wrap" hidden></div>
+              <span class="error" id="eBaseUri"></span>
+            </div>
+            <div class="wizard-nav">
+              <span class="small muted mono">Step 3 of 5</span>
+              <button class="btn btn-ghost btn-sm" type="button" data-next-step="4">Continue to Step 4 →</button>
+            </div>
+          </fieldset>
+
+          <fieldset id="step4">
+            <legend><span class="num chip" id="legNum4">4</span> <span id="legTitle4">Sale</span></legend>
+            <div class="field-row three" id="salePrimaryRow">
+              <div class="field">
+                <label for="fPrice">Price per NFT</label>
+                <div class="input-suffix"><input id="fPrice" type="text" inputmode="decimal" placeholder="44"><span>STRK</span></div>
+                <span class="hint">Minimum 0.1 STRK. Free mints are not possible.</span>
+                <span class="error" id="ePrice"></span>
+              </div>
+              <div class="field">
+                <label for="fSupply">Supply</label>
+                <input id="fSupply" type="text" inputmode="numeric" placeholder="512">
+                <span class="hint">1 – 100,000. Can only be lowered later.</span>
+                <span class="error" id="eSupply"></span>
+              </div>
+              <div class="field" id="optLimitField">
+                <label for="fLimit">Max per wallet</label>
+                <input id="fLimit" type="text" inputmode="numeric" placeholder="5" value="5">
+                <span class="hint">0 = unlimited (max 20 per transaction).</span>
+                <span class="error" id="eLimit"></span>
+              </div>
+            </div>
+            <div class="field" id="optStartField">
+              <span class="label">Mint start</span>
+              <div class="choice">
+                <label><input type="radio" name="start" value="now" checked><div><b>Right after launch</b><span>Minting opens as soon as your collection is deployed.</span></div></label>
+                <label><input type="radio" name="start" value="later"><div><b>At a set date and time</b><span>Your page shows a countdown until then (your local time).</span></div></label>
+              </div>
+              <input id="fStart" type="datetime-local" hidden>
+              <span class="error" id="eStart"></span>
+            </div>
+            <div class="field-row" id="optRoyaltyRow">
+              <div class="field">
+                <label for="fRoyalty">Royalty on secondary sales</label>
+                <div class="input-suffix"><input id="fRoyalty" type="text" inputmode="decimal" value="5"><span>%</span></div>
+                <span class="hint">0 – 10%. Paid by marketplaces that support ERC-2981.</span>
+                <span class="error" id="eRoyalty"></span>
+              </div>
+              <div class="field">
+                <label for="fTreasury">Payout wallet <span class="muted">(optional)</span></label>
+                <input id="fTreasury" type="text" placeholder="Your connected wallet" spellcheck="false">
+                <span class="hint">Receives your share of every mint and the royalty. Empty = your wallet.</span>
+                <span class="error" id="eTreasury"></span>
+              </div>
+            </div>
+            <div class="wizard-nav">
+              <span class="small muted mono">Step 4 of 5</span>
+              <button class="btn btn-ghost btn-sm" type="button" data-next-step="5">Continue to Step 5 →</button>
+            </div>
+          </fieldset>
+
+          <details class="quick-advanced" id="quickAdvanced" hidden>
+            <summary>Optional settings (description, wallet limit, royalty, schedule, links)</summary>
+            <div class="quick-advanced-body" id="quickAdvancedBody"></div>
           </details>
-          <div class="field-row three">
-            <div class="field">
-              <label for="fWebsite">Website <span class="muted">(optional)</span></label>
-              <input id="fWebsite" type="text" placeholder="https://…" spellcheck="false">
-              <span class="error" id="eWebsite"></span>
-            </div>
-            <div class="field">
-              <label for="fX">X / Twitter <span class="muted">(optional)</span></label>
-              <input id="fX" type="text" placeholder="@handle" spellcheck="false">
-              <span class="error" id="eX"></span>
-            </div>
-            <div class="field">
-              <label for="fDiscord">Discord <span class="muted">(optional)</span></label>
-              <input id="fDiscord" type="text" placeholder="https://discord.gg/…" spellcheck="false">
-              <span class="error" id="eDiscord"></span>
-            </div>
-          </div>
-          <span class="hint">These details are stored on-chain inside your collection (no server). You can edit them later.</span>
-        </fieldset>
 
-        <fieldset>
-          <legend><span class="num chip">3</span> Token metadata</legend>
-          <div class="choice">
-            <label><input type="radio" name="mode" value="hidden" checked><div><b>Hidden until reveal (recommended)</b><span>Every NFT shows the same placeholder until you reveal. Nobody can snipe rare pieces in advance.</span></div></label>
-            <label><input type="radio" name="mode" value="revealed"><div><b>Revealed from the start</b><span>Your final metadata folder is ready now. Each NFT shows its own image immediately.</span></div></label>
-          </div>
-          <div class="field" id="hiddenBox">
-            <div class="choice">
-              <label><input type="radio" name="hiddenSrc" value="auto" checked><div><b>Use the collection image as the placeholder</b><span>We store a small placeholder metadata on-chain for you.</span></div></label>
-              <label><input type="radio" name="hiddenSrc" value="custom"><div><b>My own pre-reveal metadata</b><span>Link to a single JSON file (e.g. ipfs://…/hidden.json).</span></div></label>
+          <fieldset id="step5">
+            <legend><span class="num chip" id="legNum5">5</span> <span id="legTitle5">Confirm</span></legend>
+            <label class="check"><input type="checkbox" id="ack1"> I own the rights to this artwork, or have permission to sell it.</label>
+            <label class="check"><input type="checkbox" id="ack2"> I understand the rules: paid STRK mints only, no free mint or airdrop (I pay to mint too), the platform fee is fixed at launch, and supply can only go down.</label>
+            <span class="error" id="eAck"></span>
+            <div class="mobile-payout-bar breakdown" id="mobilePayoutBar" aria-label="Mobile payout summary">
+              <div><span>Collection</span><b id="mpvName">Your collection</b></div>
+              <div><span>Buyer pays</span><b id="mpvPay">—</b></div>
+              <div><span>Platform fee (<span id="mpvFeePct">5%</span>)</span><b id="mpvFee">—</b></div>
+              <div class="total"><span>You receive per mint</span><b id="mpvYou">—</b></div>
             </div>
-            <div class="input-action">
-              <input id="fHiddenUri" type="text" placeholder="ipfs://…/hidden.json" spellcheck="false" hidden>
-              <button class="btn btn-ghost btn-sm" id="testHiddenBtn" type="button" hidden>Test URI</button>
-            </div>
-            <div id="hiddenVerifyResult" class="verify-wrap" hidden></div>
-            <span class="error" id="eHiddenUri"></span>
-          </div>
-          <div class="field" id="baseBox" hidden>
-            <label for="fBaseUri">Metadata folder (base URI)</label>
-            <div class="input-action">
-              <input id="fBaseUri" type="text" placeholder="ipfs://<folder CID>/" spellcheck="false">
-              <button class="btn btn-ghost btn-sm" id="testBaseBtn" type="button">Test URI</button>
-            </div>
-            <span class="hint">Must end with “/”. Token 7 will read &lt;base URI&gt;7. Files are named 1, 2, 3… (no .json). <a href="tools.html#zip">Generate extensionless metadata ZIP →</a></span>
-            <div id="baseVerifyResult" class="verify-wrap" hidden></div>
-            <span class="error" id="eBaseUri"></span>
-          </div>
-        </fieldset>
-
-        <fieldset>
-          <legend><span class="num chip">4</span> Sale</legend>
-          <div class="field-row three">
-            <div class="field">
-              <label for="fPrice">Price per NFT</label>
-              <div class="input-suffix"><input id="fPrice" type="text" inputmode="decimal" placeholder="44"><span>STRK</span></div>
-              <span class="hint">Minimum 0.1 STRK. Free mints are not possible.</span>
-              <span class="error" id="ePrice"></span>
-            </div>
-            <div class="field">
-              <label for="fSupply">Supply</label>
-              <input id="fSupply" type="text" inputmode="numeric" placeholder="512">
-              <span class="hint">1 – 100,000. Can only be lowered later.</span>
-              <span class="error" id="eSupply"></span>
-            </div>
-            <div class="field">
-              <label for="fLimit">Max per wallet</label>
-              <input id="fLimit" type="text" inputmode="numeric" placeholder="5" value="5">
-              <span class="hint">0 = unlimited (max 20 per transaction).</span>
-              <span class="error" id="eLimit"></span>
-            </div>
-          </div>
-          <div class="field">
-            <span class="label">Mint start</span>
-            <div class="choice">
-              <label><input type="radio" name="start" value="now" checked><div><b>Right after launch</b><span>Minting opens as soon as your collection is deployed.</span></div></label>
-              <label><input type="radio" name="start" value="later"><div><b>At a set date and time</b><span>Your page shows a countdown until then (your local time).</span></div></label>
-            </div>
-            <input id="fStart" type="datetime-local" hidden>
-            <span class="error" id="eStart"></span>
-          </div>
-          <div class="field-row">
-            <div class="field">
-              <label for="fRoyalty">Royalty on secondary sales</label>
-              <div class="input-suffix"><input id="fRoyalty" type="text" inputmode="decimal" value="5"><span>%</span></div>
-              <span class="hint">0 – 10%. Paid by marketplaces that support ERC-2981.</span>
-              <span class="error" id="eRoyalty"></span>
-            </div>
-            <div class="field">
-              <label for="fTreasury">Payout wallet <span class="muted">(optional)</span></label>
-              <input id="fTreasury" type="text" placeholder="Your connected wallet" spellcheck="false">
-              <span class="hint">Receives your share of every mint and the royalty. Empty = your wallet.</span>
-              <span class="error" id="eTreasury"></span>
-            </div>
-          </div>
-        </fieldset>
-
-        <fieldset>
-          <legend><span class="num chip">5</span> Confirm</legend>
-          <label class="check"><input type="checkbox" id="ack1"> I own the rights to this artwork, or have permission to sell it.</label>
-          <label class="check"><input type="checkbox" id="ack2"> I understand the rules: paid STRK mints only, no free mint or airdrop (I pay to mint too), the platform fee is fixed at launch, and supply can only go down.</label>
-          <span class="error" id="eAck"></span>
-          <button class="btn btn-primary btn-lg btn-block" id="createBtn" type="submit">Launch collection</button>
-          <p class="status" id="createStatus" role="status" aria-live="polite"></p>
-        </fieldset>
-      </form>
+            <button class="btn btn-primary btn-lg btn-block" id="createBtn" type="submit">Launch collection</button>
+            <p class="status" id="createStatus" role="status" aria-live="polite"></p>
+          </fieldset>
+        </form>
+      </div>
 
       <aside class="sticky">
         <div class="c-card" aria-label="Preview">

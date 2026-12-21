@@ -1,0 +1,347 @@
+/* StarkQuanta — My NFTs (Phase 2 collector portfolio) */
+
+.portfolio-head-actions {
+  align-items: center;
+}
+
+/* Summary telemetry strip */
+.portfolio-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-bottom: 24px;
+  border: 1px solid var(--line);
+  --hud-bg: var(--surface);
+}
+.portfolio-stat {
+  padding: 20px 22px;
+  min-width: 0;
+}
+.portfolio-stat + .portfolio-stat {
+  border-left: 1px solid var(--line);
+}
+.portfolio-stat b {
+  display: block;
+  font: 500 1.65rem/1.15 var(--display);
+  letter-spacing: -0.03em;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.portfolio-stat > span {
+  display: block;
+  margin-top: 7px;
+  font: 400 0.66rem/1.3 var(--mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.portfolio-stat-wallet .addr-cell {
+  min-height: 1.9rem;
+  font: 500 0.86rem/1.3 var(--mono);
+  color: var(--ink);
+}
+
+/* Gate panel (connect wallet / wrong network / not live) */
+.portfolio-gate {
+  display: grid;
+  gap: 12px;
+  max-width: 620px;
+  margin: 12px auto 0;
+  padding: 32px;
+  text-align: left;
+  border-color: var(--line-2);
+  --hud-bg: var(--surface);
+}
+.portfolio-gate .eyebrow {
+  margin-bottom: 0;
+  color: var(--stark);
+}
+.portfolio-gate h2 {
+  font-size: clamp(1.35rem, 2.5vw, 1.75rem);
+  margin: 0;
+}
+.portfolio-gate p {
+  line-height: 1.65;
+  max-width: 52ch;
+}
+.portfolio-gate-actions {
+  margin-top: 8px;
+}
+
+/* Scan progress */
+.portfolio-progress {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 20px;
+  padding: 16px 20px;
+  border-color: var(--line-2);
+}
+.portfolio-progress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.portfolio-progress-copy {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  min-width: 0;
+}
+.portfolio-progress-copy b {
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: var(--ink);
+}
+.portfolio-pulse {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--q);
+  box-shadow: 0 0 0 0 rgba(143, 213, 255, 0.55);
+  animation: portfolio-pulse 1.8s ease-out infinite;
+}
+@keyframes portfolio-pulse {
+  70% { box-shadow: 0 0 0 7px rgba(143, 213, 255, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(143, 213, 255, 0); }
+}
+.portfolio-progress-bar {
+  height: 3px;
+  border-radius: 999px;
+}
+.portfolio-progress-bar > span {
+  background: linear-gradient(90deg, var(--q), var(--stark));
+  transition: width 0.25s ease;
+}
+
+/* Filter toolbar & quick chips */
+.portfolio-toolbar {
+  margin-bottom: 16px;
+}
+.portfolio-filter-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.portfolio-filter-wrap select {
+  min-width: 210px;
+  max-width: 320px;
+}
+.portfolio-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+.portfolio-chip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 11px;
+  border-radius: var(--r);
+  border: 1px solid var(--line-2);
+  background: var(--surface);
+  color: var(--ink-2);
+  font: 500 0.78rem/1.3 var(--sans);
+  cursor: pointer;
+  max-width: 260px;
+  transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+.portfolio-chip-btn:hover {
+  color: var(--ink);
+  border-color: var(--line-3);
+  background: var(--surface-2);
+}
+.portfolio-chip-btn.is-active {
+  color: var(--ink);
+  border-color: rgba(236, 121, 107, 0.55);
+  background: linear-gradient(90deg, var(--stark-dim), transparent 80%), var(--surface-2);
+}
+.portfolio-chip-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.portfolio-chip-count {
+  font: 500 0.7rem/1 var(--mono);
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.portfolio-chip-btn.is-active .portfolio-chip-count {
+  color: var(--stark-2);
+}
+
+/* NFT grid & cards */
+.portfolio-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 16px;
+}
+.portfolio-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  color: var(--ink);
+  text-decoration: none;
+  transition: border-color 0.2s ease, background 0.2s ease, transform 0.2s ease;
+}
+a.portfolio-card:hover {
+  text-decoration: none;
+  border-color: var(--line-3);
+  background: var(--surface-2);
+  transform: translateY(-2px);
+}
+.portfolio-card .media {
+  aspect-ratio: 1 / 1;
+  border-bottom: 1px solid var(--line);
+}
+a.portfolio-card:hover .media img {
+  transform: scale(1.03);
+}
+.portfolio-card-body {
+  padding: 13px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+.portfolio-col-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+.portfolio-col-name {
+  font: 500 0.72rem/1.3 var(--mono);
+  color: var(--ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.portfolio-col-row .chip {
+  flex: none;
+  padding: 2px 6px;
+  font-size: 0.64rem;
+}
+.portfolio-token-title {
+  font: 500 0.96rem/1.25 var(--display);
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.portfolio-card-foot {
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font: 400 0.74rem/1.2 var(--mono);
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.portfolio-card-cta {
+  color: var(--q);
+  transition: color 0.15s ease;
+}
+a.portfolio-card:hover .portfolio-card-cta {
+  color: var(--stark-2);
+}
+.portfolio-meta-note {
+  font-size: 0.72rem;
+  color: var(--ink-3);
+}
+
+/* Skeleton cards */
+.portfolio-card.skeleton .media,
+.portfolio-card.skeleton .portfolio-card-body {
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.015), rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.015));
+  background-size: 200% 100%;
+  animation: shimmer 1.4s infinite;
+}
+.portfolio-card.skeleton .portfolio-card-body {
+  height: 92px;
+}
+
+/* Empty / status message */
+.portfolio-msg {
+  display: grid;
+  gap: 14px;
+  justify-items: center;
+}
+.portfolio-msg-actions {
+  justify-content: center;
+}
+
+/* Responsive */
+@media (max-width: 1000px) {
+  .portfolio-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .portfolio-stat:nth-child(odd) {
+    border-left: 0;
+  }
+  .portfolio-stat:nth-child(n + 3) {
+    border-top: 1px solid var(--line);
+  }
+}
+
+@media (max-width: 720px) {
+  .portfolio-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .portfolio-stat {
+    padding: 15px 14px;
+  }
+  .portfolio-stat b {
+    font-size: 1.35rem;
+  }
+  .portfolio-gate {
+    padding: 22px 18px;
+  }
+  .portfolio-filter-wrap {
+    width: 100%;
+  }
+  .portfolio-filter-wrap select {
+    flex: 1;
+    max-width: none;
+    min-width: 0;
+  }
+  .portfolio-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .portfolio-card-body {
+    padding: 10px 11px 11px;
+    gap: 6px;
+  }
+  .portfolio-token-title {
+    font-size: 0.88rem;
+  }
+  .portfolio-card-foot {
+    padding-top: 6px;
+    font-size: 0.7rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .portfolio-pulse,
+  .portfolio-card.skeleton .media,
+  .portfolio-card.skeleton .portfolio-card-body {
+    animation: none !important;
+  }
+  a.portfolio-card:hover {
+    transform: none;
+  }
+}
