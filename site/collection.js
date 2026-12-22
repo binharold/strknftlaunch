@@ -172,7 +172,7 @@
       ["Platform fee", LP.fmtBps(i.feeBps) + " of each mint (fixed at launch)"],
       ["Royalty", LP.fmtBps(i.royaltyBps) + " on secondary sales"],
       ["Wallet limit", i.maxPerWallet > 0 ? String(i.maxPerWallet) : "Unlimited"],
-      ["Per transaction", "Up to " + LP.LIMITS.maxPerTx],
+      ["Per transaction", "Up to " + (i.maxPerWallet > 0 ? Math.min(i.maxPerWallet, LP.LIMITS.maxPerTx) : LP.LIMITS.maxPerTx)],
       ["Mint start", i.mintStart ? LP.fmtDate(i.mintStart) : "At launch"],
       ["Metadata", metaState],
       ["Launched", LP.fmtDate(st.entry.createdAt)],
