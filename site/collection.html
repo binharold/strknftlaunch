@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; connect-src https:; font-src 'self'; frame-src https://x.cartridge.gg; object-src 'none'; base-uri 'none'; form-action 'none'">
+        content="default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self'; img-src 'self' data: https:; connect-src https:; font-src 'self'; frame-src https://x.cartridge.gg; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <title>Collection — StarkQuanta</title>
   <meta name="description" content="Mint this NFT collection on Starknet with STRK. Paid mints only, settled straight to the creator in one transaction.">
@@ -141,7 +141,7 @@
           <button class="tab" id="galMine" type="button" role="tab" aria-selected="false">Mine <span id="galMineCount"></span></button>
         </div>
         <span class="spacer"></span>
-        <input class="search" id="galSearch" type="search" inputmode="numeric" placeholder="Token # (e.g. 42)" autocomplete="off" maxlength="7">
+        <input class="search" id="galSearch" aria-label="Find a token by number" type="search" inputmode="numeric" placeholder="Token # (e.g. 42)" autocomplete="off" maxlength="7">
         <select id="galSort" aria-label="Sort">
           <option value="desc">Newest first</option>
           <option value="asc">Oldest first</option>

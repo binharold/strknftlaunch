@@ -28,11 +28,12 @@ Please do **not** open a public issue for a vulnerability. Use GitHub's private 
 
 ## Site design choices
 
-- The site serves static files. Creator Analytics reads public on-chain events through the configured RPC providers. It does not track visits.
+- The site serves static files. Creator Analytics reads public on-chain events through the configured RPC providers. The site code itself does not track visits; on starkquanta.com, Cloudflare Web Analytics counts page views.
+- `functions/collection.js` (Cloudflare Pages only) rewrites the share tags of `/collection` for link-preview bots. It holds no secrets, escapes all on-chain and IPFS text, keeps the generic card for unregistered or removed collections, and labels unverified ones in the title.
 - The wallet must confirm the configured chain ID before each transaction request. If the network cannot be verified, the site stops before requesting a signature.
 - The Custom Rarity configuration contains the seed and artwork locations. Saving it in the browser uses local storage. Keep exported configurations private until reveal and avoid saving on a shared device.
 - Strict Content-Security-Policy:
-  - Scripts and styles only from the site itself, no inline scripts.
+  - Scripts and styles only from the site itself, no inline scripts. The one exception is `https://static.cloudflareinsights.com`, for the Cloudflare Web Analytics beacon. Remove it from every page, `_headers` and `vercel.json` if you turn Web Analytics off.
   - `form-action 'none'`, `frame-ancestors 'none'` (in `_headers` / `vercel.json`).
 - No `innerHTML`: all on-chain and IPFS text is inserted as plain text. Links from metadata are only shown if they are `https://`.
 - The site only lets you mint on a collection that:

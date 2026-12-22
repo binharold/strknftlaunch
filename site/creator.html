@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; connect-src https:; font-src 'self'; frame-src https://x.cartridge.gg; object-src 'none'; base-uri 'none'; form-action 'none'">
+        content="default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self'; img-src 'self' data: https:; connect-src https:; font-src 'self'; frame-src https://x.cartridge.gg; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="robots" content="noindex">
   <title>Creator profile — StarkQuanta</title>
@@ -140,7 +140,7 @@
           <button class="tab" type="button" role="tab" data-filter="ended" aria-selected="false">Sold out</button>
         </div>
         <span class="spacer"></span>
-        <input class="search" id="collectionSearch" type="search" placeholder="Filter by name, symbol or 0x…" autocomplete="off" maxlength="80">
+        <input class="search" id="collectionSearch" aria-label="Filter collections" type="search" placeholder="Filter by name, symbol or 0x…" autocomplete="off" maxlength="80">
         <select class="sort-select" id="collectionSort" aria-label="Sort collections">
           <option value="newest">Newest first</option>
           <option value="oldest">Oldest first</option>

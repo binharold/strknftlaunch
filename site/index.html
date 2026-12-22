@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; connect-src https:; font-src 'self'; frame-src https://x.cartridge.gg; object-src 'none'; base-uri 'none'; form-action 'none'">
+        content="default-src 'self'; script-src 'self' https://static.cloudflareinsights.com; style-src 'self'; img-src 'self' data: https:; connect-src https:; font-src 'self'; frame-src https://x.cartridge.gg; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <title>StarkQuanta — Starknet NFT Launchpad | Launch &amp; Mint with STRK</title>
   <meta name="description" content="Launch or mint ERC-721 NFT collections on Starknet with no code. Paid STRK mints only, settled to the creator in one transaction, with a fixed 5% platform fee.">
@@ -127,7 +127,7 @@
         </div>
         <label class="toggle"><input type="checkbox" id="verifiedOnly"> Verified only</label>
         <span class="spacer"></span>
-        <input class="search" id="search" type="search" placeholder="Search by name or paste a 0x address" autocomplete="off" spellcheck="false" maxlength="80">
+        <input class="search" id="search" aria-label="Search collections" type="search" placeholder="Search by name or paste a 0x address" autocomplete="off" spellcheck="false" maxlength="80">
         <select id="sort" class="sort-select" aria-label="Sort collections">
           <option value="newest">Newest first</option>
           <option value="price-asc">Price: Low → High</option>

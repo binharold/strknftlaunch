@@ -27,7 +27,8 @@ Launch ERC-721 collections in minutes with no code and no approval queue — pai
 ## Live Site
 
 - **Production URL:** **https://starkquanta.com/** (Cloudflare Pages; a mirror stays at https://binharold.github.io/strknftlaunch/ and points search engines to the main domain with canonical tags)
-- **Zero-Build Static App:** Pure semantic HTML, vanilla CSS, self-hosted fonts, and zero-dependency ES modules (`site/`), protected by a strict `Content-Security-Policy` with zero `innerHTML` usage and zero third-party scripts.
+- **Zero-Build Static App:** Pure semantic HTML, vanilla CSS, self-hosted fonts, and zero-dependency ES modules (`site/`), protected by a strict `Content-Security-Policy` with zero `innerHTML` usage. The only third-party script is the Cloudflare Web Analytics beacon, which Cloudflare adds on starkquanta.com.
+- **Collection Share Cards:** On Cloudflare Pages, [`functions/collection.js`](functions/collection.js) gives link-preview bots (X, Telegram, Discord…) the name, price and artwork of the shared collection. Visitors always get the static page.
 - **Preview Mode vs. Live Mode:** Controlled solely via [`site/config.js`](site/config.js).
   - When `factoryAddress` is empty (`""`), the site automatically runs in **Preview Mode** so visitors can inspect the UI, walk through the 5-step collection launch wizard, and review the on-chain rules before contracts are deployed.
   - Once you deploy [`LaunchpadFactory`](contracts/src/launchpad_factory.cairo) and paste its address into `site/config.js`, pushing to `main` deploys the GitHub Pages mirror, and Cloudflare Pages through [`cloudflare-pages.yml`](.github/workflows/cloudflare-pages.yml) (Direct Upload with a pinned Wrangler; needs the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets).
@@ -206,6 +207,7 @@ site/                       Static frontend published directly to GitHub Pages
   404.html, robots.txt,     Custom fallback, search indexing & PWA manifest
   sitemap.xml, *.webmanifest
   assets/                   Self-hosted WOFF2 fonts, favicon, grain & OG cover
+functions/                  Cloudflare Pages Function: share cards for collection links
 dev-tests/                  Playwright + starknet.js end-to-end test suite
 previews/                   Hero banner and UI screenshots
 .github/workflows/          pages.yml (GitHub Pages mirror) and cloudflare-pages.yml (starkquanta.com)

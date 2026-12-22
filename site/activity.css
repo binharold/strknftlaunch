@@ -89,7 +89,7 @@
 
 .activity-stat b {
   display: block;
-  font: 500 1.4rem/1.15 var(--display);
+  font: 500 clamp(1.1rem, 5vw, 1.4rem)/1.15 var(--display);
   letter-spacing: -0.025em;
   color: var(--ink);
   font-variant-numeric: tabular-nums;

@@ -9,6 +9,7 @@
   const DESC_MAX = 900;
   let platform = null;
   let busy = false;
+  let launchedKey = ""; // the last launched form, so a second click cannot deploy it again
   let quickMode = false;
   let symbolAuto = true;
   let activeStep = 1;
@@ -461,6 +462,11 @@
   async function submit(e) {
     e.preventDefault();
     if (busy) return;
+    busy = true;
+    try { await launch(); } finally { busy = false; }
+  }
+
+  async function launch() {
     const c = collect();
     lastCollected = c;
     showErrors(c.errors, true);
@@ -483,6 +489,8 @@
     }
     if (!LP.factory) { LP.setStatus($("createStatus"), "The launchpad is not live yet.", "err"); return; }
     if (!(await LP.ensureReady())) return;
+    const key = JSON.stringify([LP.wallet.account, c.calldata]);
+    if (key === launchedKey) { LP.setStatus($("createStatus"), "This collection is already launched. Change the form to launch another one.", "err"); return; }
     try {
       platform = await LP.loadPlatform();
     } catch (_) {
@@ -509,18 +517,17 @@
     ], { note: "The platform fee and the payment token (STRK) are fixed forever for this collection.", okText: "Launch" });
     if (!ok) return;
 
-    busy = true;
     $("createBtn").disabled = true;
     $("createBtn").classList.add("busy");
     const receipt = await LP.runTx([{ contract_address: LP.factory, entry_point: "create_collection", calldata: c.calldata }], $("createStatus"), {
       pending: "Deploying your collection… ",
       done: "Launched · ",
     });
-    busy = false;
     $("createBtn").disabled = false;
     $("createBtn").classList.remove("busy");
     if (!receipt) return;
 
+    launchedKey = key;
     clearDraft();
     const ev = (receipt.events || []).find((x) => LP.sameAddr(x.from_address, LP.factory) && x.keys && LP.sameAddr(x.keys[0], LP.SEL.CollectionCreated));
     const addr = ev && LP.isAddress(LP.toHex(ev.keys[1])) ? LP.addr64(ev.keys[1]) : "";

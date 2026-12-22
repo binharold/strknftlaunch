@@ -18,7 +18,7 @@ const STRK_ADDRESS = 0x04718f5a0fc34cc1af16a1cdee98ffb20c31f5cd61d6ab07201858f42
 
 const REQUIRED_CSP_DIRECTIVES = [
   "default-src 'self'",
-  "script-src 'self'",
+  "script-src 'self' https://static.cloudflareinsights.com;",
   "style-src 'self'",
   "object-src 'none'",
   "frame-src https://x.cartridge.gg",

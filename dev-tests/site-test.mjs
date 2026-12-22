@@ -191,7 +191,13 @@ function makeChain() {
   return chain;
 }
 
-const ba = (str) => CallData.compile([byteArray.byteArrayFromString(str)]).map(hex);
+const ba = (str) => {
+  if (/^[\x00-\x7f]*$/.test(str)) return CallData.compile([byteArray.byteArrayFromString(str)]).map(hex);
+  // starknet.js encodes ASCII only; real contracts can hold any UTF-8 (short strings are enough here).
+  const b = Buffer.from(str, "utf8");
+  if (b.length > 30) throw new Error("ba: non-ASCII fixture too long");
+  return ["0x0", "0x" + b.toString("hex"), hex(b.length)];
+};
 const u256f = (v) => [hex(BigInt(v) & ((1n << 128n) - 1n)), hex(BigInt(v) >> 128n)];
 const entryFelts = (c) => [c.address, c.creator, hex(c.index), hex(c.createdAt), hex(c.feeBps), c.verified ? "0x1" : "0x0", c.hidden ? "0x1" : "0x0"];
 
@@ -1341,7 +1347,7 @@ const browser = await chromium.launch();
   const cspVal = cspMatch ? cspMatch[1].trim() : "";
   check(
     cspVal.includes("frame-src https://x.cartridge.gg") &&
-    cspVal.includes("script-src 'self'") &&
+    cspVal.includes("script-src 'self' https://static.cloudflareinsights.com;") &&
     cspVal.includes("style-src 'self'") &&
     cspVal.includes("object-src 'none'") &&
     cspVal.includes("frame-ancestors 'none'") &&
@@ -1394,6 +1400,67 @@ const browser = await chromium.launch();
   const violations = await page.evaluate(() => window.__cspViolations);
   check(!violations.length && !page.errors.length, `W2 Cartridge lazy-load + x.cartridge.gg iframe mounts with zero CSP/console errors ${violations.join(",")};${page.errors.join(",")}`);
   await page.context().close();
+}
+
+// O. Share cards: the real Cloudflare Pages Function against the fake chain and gateway
+{
+  const fn = await import(new URL("../functions/collection.js", import.meta.url));
+  const cfg = globalThis.window.LPCONFIG;
+  cfg.factoryAddress = FACTORY;
+  check(Object.entries(fn.SEL).every(([n, v]) => same(v, hash.getSelectorFromName(n))), "O1 share card selectors match starknet.js");
+
+  const chain = makeChain();
+  const PNG = "bafybeisharecardpng00000000000000000000000000000000000000";
+  const art = { image: `ipfs://${PNG}/a.png`, banner_image: `ipfs://${PNG}/b.png`, description: 'Night "cats" & <b>dogs</b>' };
+  chain.add({ name: "Card Cats", symbol: "CC", verified: true, price: 33n * STRK_UNIT + STRK_UNIT / 2n, contractUri: b64json(art) });
+  chain.add({ name: "\u202eCard\u200b Cats", symbol: "CC", contractUri: b64json({ image: art.image }) });
+  chain.add({ name: "Generic", symbol: "G", verified: true, contractUri: b64json({ ...art, banner_image: "https://starkquanta.com/assets/og-image.jpg" }) });
+  let down = false, requests = 0;
+  const fetcher = async (url, init = {}) => {
+    requests++;
+    if (down) throw new Error("offline");
+    if (init.method === "POST") return Response.json(answerRpc(chain, JSON.parse(init.body)));
+    const p = new URL(url).pathname.replace("/ipfs/", "");
+    if (p === CID.coll) return Response.json({ image: `ipfs://${CID.img}` });
+    if (p === CID.img) return new Response("", { headers: { "content-type": "image/svg+xml" } });
+    if (p.startsWith(PNG)) return new Response("", { headers: { "content-type": "image/png", "content-length": "1000" } });
+    return new Response("", { status: 404 });
+  };
+  const addr = (c) => (typeof c === "number" ? chain.cols[c] : c).address;
+  const cols = chain.cols.slice(-3);
+  const card = await fn.buildCard(addr(cols[0]), fetcher);
+  check(card.title === "Card Cats · 33.5 STRK · StarkQuanta" && card.image.endsWith("/b.png") && card.card === "summary_large_image", "O2 card shows name, price and banner " + JSON.stringify(card));
+  const c2 = await fn.buildCard(addr(cols[1]), fetcher);
+  check(c2.title.startsWith("Card Cats (unverified) · ") && c2.description.startsWith("Unverified collection") && c2.card === "summary", "O3 unverified is labelled; hidden and direction characters are stripped");
+  const c3 = await fn.buildCard(addr(cols[2]), fetcher);
+  check(c3.image.endsWith("/a.png"), "O4 a banner equal to the site's own image falls back to the artwork");
+  const svgCard = await fn.buildCard(addr(1), fetcher);
+  check(svgCard && svgCard.image === "", "O5 SVG artwork keeps the generic image");
+  const refused = await Promise.all([addr(2), addr(5), NOT_A_COLLECTION, "0x0", "abc", null].map((a) => fn.buildCard(a, fetcher)));
+  check(refused.every((c) => c === null), "O6 removed, wrong-token, unknown and malformed addresses keep the generic card");
+  const evil = await fn.buildCard(addr(4), fetcher);
+  const src = fs.readFileSync(path.join(SITE, "collection.html"), "utf8");
+  const out = fn.applyCard(src, evil);
+  check(!out.includes("<img src=x") && out.includes("&lt;img src=x onerror=&quot;"), "O7 hostile names are escaped");
+  const html = fn.applyCard(src, card);
+  check(["og:title", "og:image", "og:url", "twitter:image", "twitter:card"].every((k) => html.split(`="${k}" content="`).length === 2)
+    && html.includes(`="og:image" content="${card.image}"`) && !html.includes("og:image:width") && html.includes("Night &quot;cats&quot; &amp; &lt;b&gt;dogs"), "O8 tags are replaced once, without the generic image size");
+
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = fetcher;
+  const visit = (ua) => fn.onRequestGet({
+    request: new Request("https://starkquanta.com/collection?c=" + addr(cols[0]), { headers: { "user-agent": ua } }),
+    next: async () => new Response(src, { headers: { "content-type": "text/html", "x-frame-options": "DENY", etag: '"x"' } }),
+  });
+  requests = 0;
+  const human = await (await visit("Mozilla/5.0 Chrome/140")).text();
+  check(human === src && requests === 0, "O9 visitors get the static page with no lookups");
+  const bot = await visit("Twitterbot/1.0");
+  check((await bot.text()).includes("Card Cats · 33.5 STRK") && bot.headers.get("x-frame-options") === "DENY" && !bot.headers.get("etag"), "O10 bots get the card and the security headers are kept");
+  down = true;
+  check((await (await visit("TelegramBot")).text()) === src, "O11 bots get the generic page when Starknet is unreachable");
+  globalThis.fetch = realFetch;
+  delete globalThis.window;
 }
 
 // P1. Countdown upcoming -> live transition without stack overflow
@@ -2011,6 +2078,152 @@ for (const mode of ["unknown", "changed"]) {
   check(await page.inputValue("#fName") === "Night garden" && await page.inputValue("#fSupply") === "6"
     && !page.url().includes("reproducible-deck") && !page.url().includes(CID.img),
     "P13 rarity wizard handoff keeps the seed and artwork out of the URL");
+  await page.context().close();
+}
+
+// R. Regressions: duplicate launch, creator panel data loss, home search / retry, metadata retry
+{
+  const chain = makeChain();
+  const page = await openPage(browser, chain);
+  await page.goto(BASE + "create.html");
+  await page.fill("#fName", "Only Once");
+  await page.fill("#fSymbol", "ONCE");
+  await page.fill("#fImage", "ipfs://" + CID.img);
+  await page.fill("#fPrice", "1");
+  await page.fill("#fSupply", "10");
+  await page.check("#ack1"); await page.check("#ack2");
+  await connectWallet(page);
+  await page.evaluate(() => { const b = document.getElementById("createBtn"); b.click(); b.click(); });
+  await page.waitForSelector("dialog.dialog[open]");
+  await page.waitForTimeout(300);
+  check(await page.locator("dialog.dialog[open]").count() === 1, "R1 a double click opens one launch confirmation");
+  while (await page.locator("dialog.dialog[open]").count() > 1) await page.locator("dialog.dialog[open] .btn-ghost").last().click();
+  await page.click("dialog.dialog[open] .btn-primary");
+  await page.waitForSelector("#successPanel:not([hidden])");
+  await page.click("#createBtn");
+  await page.waitForTimeout(400);
+  check(!(await page.locator("dialog.dialog[open]").count()) && (await text(page, "#createStatus")).includes("already launched"),
+    "R2 the same form cannot be launched twice by accident");
+  if (await page.locator("dialog.dialog[open]").count()) await page.click("dialog.dialog[open] .btn-ghost");
+  await page.fill("#fName", "Second Drop");
+  await page.click("#createBtn");
+  await page.waitForSelector("dialog.dialog[open]");
+  check(chain.invokes.length === 1 && !page.errors.length, "R3 an edited form can be launched as a new collection");
+  await page.context().close();
+}
+
+{
+  const chain = makeChain();
+  const col = chain.cols[0];
+  col.contractUri = b64json({ name: col.name, description: "Old", image: "ipfs://" + CID.img, twitter: "@old", telegram: "https://t.me/superposed" });
+  col.mintStart = NOW + 86400;
+  const page = await openPage(browser, chain);
+  await page.goto(BASE + "manage.html?c=" + col.address);
+  await connectWallet(page);
+  await page.waitForFunction(() => !document.getElementById("priceBtn").disabled);
+  await page.fill("#pDesc", "Unsaved text");
+  await page.fill("#supplyInput", "600");
+  await page.fill("#priceInput", "50");
+  await page.click("#priceBtn");
+  await page.click("dialog.dialog[open] .btn-primary");
+  await page.waitForFunction(() => document.getElementById("overview").textContent.includes("50 STRK"));
+  check(await page.inputValue("#pDesc") === "Unsaved text" && await page.inputValue("#supplyInput") === "600",
+    "R4 saving one setting keeps unsaved edits in the others");
+  await page.fill("#pX", "");
+  await page.click("#profileBtn");
+  await page.click("dialog.dialog[open] .btn-primary");
+  await page.waitForFunction(() => document.getElementById("profileStatus").textContent.startsWith("Done"));
+  const prof = JSON.parse(Buffer.from(col.contractUri.split(",")[1], "base64").toString("utf8"));
+  check(prof.description === "Unsaved text" && prof.telegram === "https://t.me/superposed" && !("twitter" in prof) && !("x" in prof),
+    "R5 saving the profile keeps extra on-chain fields and can clear a link");
+  await page.click("#startNowBtn");
+  await page.click("dialog.dialog[open] .btn-primary");
+  await page.waitForFunction(() => document.getElementById("overview").textContent.includes("At launch"));
+  check(await page.inputValue("#startInput") === "", "R6 the old mint start is cleared after opening the mint now");
+  check(!page.errors.length, "R7 no console errors " + page.errors.join(" | "));
+
+  // The current profile cannot be read (IPFS down): saving must warn that it replaces everything.
+  col.contractUri = "ipfs://bafybeimissingprofile0000000000000000000000000000000000";
+  await page.reload();
+  await page.waitForFunction(() => document.getElementById("mName").textContent === "Superposed");
+  if (!(await text(page, "#walletBtn")).includes("…")) await connectWallet(page);
+  await page.waitForFunction(() => !document.getElementById("profileBtn").disabled);
+  check((await text(page, "#profileStatus")).includes("could not be loaded"), "R8 an unreadable profile is reported instead of looking empty");
+  await page.fill("#pDesc", "Replacement");
+  await page.click("#profileBtn");
+  check((await text(page, "dialog.dialog[open]")).includes("replaces the whole profile"), "R9 replacing an unreadable profile needs an explicit confirmation");
+  await page.context().close();
+}
+
+{
+  const chain = makeChain();
+  const page = await openPage(browser, chain);
+  await page.clock.install();
+  chain.rpcDown = true;
+  await page.goto(BASE + "index.html");
+  await page.waitForFunction(() => document.getElementById("msg").textContent.includes("could not be reached"), null, { timeout: 60000 }).catch(() => {});
+  for (let i = 0; i < 40 && !(await text(page, "#msg")).includes("could not be reached"); i++) { await page.clock.runFor(1000); await page.waitForTimeout(50); }
+  chain.rpcDown = false;
+  for (let i = 0; i < 40 && !(await page.locator("#grid a.c-card").count()); i++) { await page.clock.runFor(1000); await page.waitForTimeout(50); }
+  check(await page.locator("#grid a.c-card").count() > 0, "R10 home recovers by itself after a network outage");
+  chain.rpcDown = true;
+  await page.fill("#search", chain.cols[0].address);
+  for (let i = 0; i < 60 && (await page.locator("#msg").isHidden()); i++) { await page.clock.runFor(1000); await page.waitForTimeout(50); }
+  const m = await text(page, "#msg");
+  check(m.includes("could not be reached") && !m.includes("not a collection"), "R11 an outage is not reported as a fake collection");
+  await page.context().close();
+}
+
+{
+  const chain = makeChain();
+  const page = await openPage(browser, chain);
+  // The registry check of the first address answers late, after a second address was searched.
+  const [slow, fast] = [chain.cols[0], chain.cols[1]];
+  await page.goto(BASE + "index.html");
+  await page.waitForSelector("#grid a.c-card");
+  let held = 0;
+  await page.route("https://rpc.test/**", async (route) => {
+    const body = route.request().postData();
+    if (body.includes(BigInt(slow.address).toString(16)) && !body.includes(BigInt(fast.address).toString(16))) { held++; await new Promise((r) => setTimeout(r, 1200)); }
+    await route.fallback();
+  });
+  await page.fill("#search", slow.address);
+  await page.waitForTimeout(500);
+  await page.fill("#search", fast.address);
+  await page.waitForFunction((a) => { const c = document.querySelectorAll("#grid a.c-card"); return c.length === 1 && c[0].href.endsWith(a); }, fast.address);
+  await page.waitForTimeout(3500);
+  check(held > 0 && (await page.locator("#grid a.c-card").getAttribute("href")).endsWith(fast.address), "R12 a late answer does not replace a newer address search");
+  await page.context().close();
+}
+
+{
+  const chain = makeChain();
+  const col = chain.cols[0];
+  col.contractUri = "ipfs://" + CID.coll;
+  const page = await openPage(browser, chain);
+  await page.clock.install();
+  let down = true;
+  for (const g of ["https://ipfs.io/ipfs/**", "https://dweb.link/ipfs/**", "https://gateway.pinata.cloud/ipfs/**", "https://ipfs.filebase.io/ipfs/**"])
+    await page.route(g, (r) => (down ? r.fulfill({ status: 504, body: "" }) : r.fallback()));
+  await page.goto(BASE + "collection.html?c=" + col.address);
+  await page.waitForFunction(() => document.getElementById("cName").textContent === "Superposed");
+  await page.waitForTimeout(300);
+  down = false;
+  for (let i = 0; i < 70 && !(await page.locator("body").innerText()).includes("Cats from IPFS."); i++) { await page.clock.runFor(1000); await page.waitForTimeout(30); }
+  check((await page.locator("body").innerText()).includes("Cats from IPFS."), "R13 collection artwork and description load once IPFS is back, without a reload");
+  await page.context().close();
+}
+
+// Every visible text field has an accessible name.
+{
+  const page = await openPage(browser, makeChain());
+  const missing = [];
+  for (const f of fs.readdirSync(SITE).filter((x) => x.endsWith(".html"))) {
+    await page.goto(BASE + f);
+    missing.push(...(await page.evaluate(() => [...document.querySelectorAll("input:not([type=hidden]):not([type=file]), select, textarea")]
+      .filter((n) => !n.labels.length && !n.getAttribute("aria-label") && !n.getAttribute("aria-labelledby")).map((n) => n.id || n.name))).map((id) => f + "#" + id));
+  }
+  check(!missing.length, "R14 form fields have an accessible name " + missing.join(", "));
   await page.context().close();
 }
 
