@@ -1117,6 +1117,21 @@ footer { margin-top: 88px; border-top: 1px solid var(--line); }
   gap: 8px;
 }
 
+/* Mint receipt (receipt.js) */
+.receipt-dialog { width: min(94vw, 420px); padding: 0; }
+.receipt { padding: 18px 22px 16px; }
+.receipt-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.receipt-label { font: 500 0.72rem/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--ok); }
+.receipt-media { width: min(100%, 34vh); aspect-ratio: 1 / 1; margin: 12px auto 14px; border-radius: var(--r-lg); border: 1px solid var(--line-2); overflow: hidden; }
+.receipt h3 { text-align: center; font: 500 1.35rem/1.2 var(--display); letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.receipt-ids { margin-top: 4px; text-align: center; font: 500 0.88rem/1.4 var(--mono); color: var(--stark-2); }
+.receipt-lines { display: grid; grid-template-columns: auto 1fr; gap: 5px 16px; margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--line-3); font-size: 0.82rem; }
+.receipt-lines dt { color: var(--ink-2); }
+.receipt-lines dd { margin: 0; text-align: right; font-family: var(--mono); font-size: 0.78rem; overflow-wrap: anywhere; }
+.receipt-share { position: sticky; bottom: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 14px 22px 18px; background: var(--surface-2); border-top: 1px solid var(--line-2); }
+.receipt-share .status { grid-column: 1 / -1; margin: 0; }
+.receipt-share .status:empty { display: none; }
+
 .share-dialog { width: min(94vw, 680px); }
 .share-preview-wrap {
   position: relative;
