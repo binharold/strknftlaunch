@@ -246,7 +246,7 @@
   async function loadPlatform() {
     try {
       home.platform = await LP.loadPlatform();
-      $("statCount").textContent = home.platform.count.toLocaleString("en-US");
+      $("statShare").textContent = LP.fmtBps(10000 - home.platform.feeBps);
       $("statFee").textContent = LP.fmtBps(home.platform.feeBps);
       $("ruleFee").textContent = LP.fmtBps(home.platform.feeBps) + " for new collections";
       home.nextIndex = home.platform.count - 1;
@@ -419,7 +419,6 @@
     render();
     if (!LP.factory) {
       if (LP.C.factoryAddress) console.error("config.js: invalid factoryAddress");
-      $("statCount").textContent = "Soon";
       return;
     }
     start();

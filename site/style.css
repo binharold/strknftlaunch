@@ -899,7 +899,6 @@ footer { margin-top: 88px; border-top: 1px solid var(--line); }
 .footer-inner a { color: var(--ink-2); }
 .footer-inner a:hover { color: var(--ink); }
 .footer-links { display: flex; gap: 20px; flex-wrap: wrap; margin-left: auto; }
-.market-note { margin-top: 20px; }
 
 /* HUD corner brackets: four L-shaped ticks drawn on the border box. */
 .hud {
@@ -933,7 +932,6 @@ footer { margin-top: 88px; border-top: 1px solid var(--line); }
 .genesis-live-price { font-size: 0.82rem; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .genesis-live-price b { color: var(--ink); font-weight: 500; }
 .genesis-live-minted { font-size: 0.8rem; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.genesis-meta { display: flex; flex-wrap: wrap; gap: 8px; }
 .rarity-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
 .rarity-row { display: flex; flex-direction: column; justify-content: space-between; gap: 12px; padding: 16px; background: var(--inset); border: 1px solid var(--line); border-radius: var(--r); }
 .rarity-head { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
