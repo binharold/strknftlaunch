@@ -586,6 +586,38 @@ const browser = await chromium.launch();
   check(same(calls[0].calldata[0], sup.address) && BigInt(calls[0].calldata[1]) === 88n * STRK_UNIT && BigInt(calls[0].calldata[2]) === 0n, "C14 exact approval 88 STRK to the collection");
   check(calls[1].entry_point === "mint" && same(calls[1].contract_address, sup.address) && BigInt(calls[1].calldata[0]) === 2n, "C15 mint(2) on the collection");
   check((await text(page, "#mintStatus")).includes("#4, #5"), "C16 success shows minted token ids from the Minted event");
+
+  // Mint receipt with one-tap sharing
+  await page.waitForSelector("#receiptDialog[open]");
+  const rc = await page.evaluate(() => ({
+    title: document.getElementById("rcptTitle").textContent,
+    ids: document.getElementById("rcptIds").textContent,
+    lines: [...document.querySelectorAll("#receiptDialog .receipt-lines dd")].map((d) => d.textContent),
+    links: ["rcptX", "rcptTg"].map((id) => ({ href: document.getElementById(id).href, rel: document.getElementById(id).rel })),
+    tx: document.querySelector("#receiptDialog .receipt-lines a").getAttribute("href"),
+  }));
+  const xu = new URL(rc.links[0].href), tu = new URL(rc.links[1].href);
+  const shared = new URL(xu.searchParams.get("url"));
+  check(rc.title === "Superposed" && rc.ids === "#4, #5" && rc.lines.slice(0, 3).join() === "88 STRK,83.6 STRK,4.4 STRK" && /^https:\/\/voyager\.online\/tx\/0x[0-9a-f]+$/.test(rc.tx),
+    "RC1 receipt: name, token ids and the paid / creator / fee split from the Minted event " + rc.lines.join(" | "));
+  check(xu.origin + xu.pathname === "https://x.com/intent/tweet" && xu.searchParams.get("text").includes("Superposed #4, #5 on @StarkQuanta") && same(shared.searchParams.get("c"), sup.address) && shared.searchParams.get("token") === "4",
+    "RC2 Share on X: text and a link to token #4: " + xu.searchParams.get("text"));
+  check(tu.origin + tu.pathname === "https://t.me/share/url" && tu.searchParams.get("url") === shared.href && tu.searchParams.get("text") === xu.searchParams.get("text") && rc.links.every((l) => l.rel.includes("noopener")),
+    "RC3 Telegram: same link and text");
+  await page.waitForSelector("#receiptDialog .receipt-media.loaded");
+  const [dlR] = await Promise.all([page.waitForEvent("download"), page.click("#rcptPng")]);
+  const pngR = fs.readFileSync(await dlR.path());
+  check(dlR.suggestedFilename() === "superposed-4.png" && pngR.subarray(1, 4).toString() === "PNG" && pngR.readUInt32BE(16) === 1080 && pngR.readUInt32BE(20) === 1350,
+    `RC4 Save image: 1080x1350 PNG (${pngR.length} bytes)`);
+  fs.writeFileSync(path.join(SHOTS, "receipt-card.png"), pngR);
+  await shot(page, "collection-receipt");
+  await page.click("#rcptClose");
+  await page.waitForSelector("#receiptDialog", { state: "detached" });
+  await page.click("#mintStatus .linklike:last-child");
+  await page.waitForSelector("#receiptDialog[open]");
+  await page.keyboard.press("Escape");
+  await page.waitForSelector("#receiptDialog", { state: "detached" });
+  check(true, "RC5 receipt closes, reopens from the status line and closes with Escape");
   await page.click("#mintStatus .linklike");
   await page.waitForFunction(() => document.getElementById("galMine").classList.contains("is-active") && document.querySelectorAll("#galGrid .nft-card:not(.skeleton)").length === 3);
   const mineIds = await page.$$eval("#galGrid .nft-card .id", (x) => x.map((y) => y.textContent));
@@ -1749,7 +1781,11 @@ const browser = await chromium.launch();
     "C40 #postMintCard appears after mint showing 'Just minted' and minted token #4",
   );
 
-  await page.locator("#postMintCard button", { hasText: "Share card" }).click();
+  await page.click("#rcptClose");
+  await page.locator("#postMintCard button", { hasText: "Receipt & share" }).click();
+  await page.waitForSelector("#receiptDialog[open]");
+  await page.click("#rcptClose");
+  await page.click("#shareCardBtn");
   await page.waitForSelector("#shareDialog[open]");
   await page.waitForTimeout(200);
   const shareExport = await page.evaluate(async () => {

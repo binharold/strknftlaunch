@@ -30,9 +30,7 @@
   let upcomingRefreshSent = false;
   let mintBtnVisible = false;
   let postMintGen = 0;
-  let lastMintedArtwork = [];
   let shareRenderGen = 0;
-  const shareState = { mintedIds: null };
 
   // ------------------------------------------------------------------
   // Search engines & OpenGraph: one canonical URL per collection; keep
@@ -402,12 +400,11 @@
     }
   }
 
-  async function showPostMintCard(ids) {
+  async function showPostMintCard(ids, openReceipt) {
     const card = $("postMintCard");
     if (!card || !ids || !ids.length) return;
     const myGen = ++postMintGen;
     const firstId = Number(ids[0]);
-    lastMintedArtwork = [];
 
     const badgeItems = [LP.chip("Just minted", "live")];
     const maxBadges = 6;
@@ -436,8 +433,8 @@
     inspectBtn.addEventListener("click", () => {
       if (Number.isInteger(firstId) && firstId > 0) openToken(firstId);
     });
-    const shareBtn = el("button", { type: "button", className: "btn btn-ghost btn-sm", text: "Share card" });
-    shareBtn.addEventListener("click", () => openShareDialog(ids));
+    const shareBtn = el("button", { type: "button", className: "btn btn-ghost btn-sm", text: "Receipt & share" });
+    shareBtn.addEventListener("click", openReceipt);
 
     card.replaceChildren(
       el("div", { className: "mint-head post-mint-head" },
@@ -467,7 +464,6 @@
     if (myGen !== postMintGen || !tm) return;
     if (tm.name) titleEl.textContent = tm.name;
     if (tm.images && tm.images.length) {
-      lastMintedArtwork = tm.images.slice();
       thumbImg.alt = tm.name || "#" + firstId;
       LP.setImage(thumbImg, tm.images);
     }
@@ -641,12 +637,10 @@
     if (!receipt) {
       LP.setStatus(s, "Confirmation is slow, check the explorer: ", "err", LP.explorerTx(hash), LP.short(hash));
     } else if (receipt.execution_status === "SUCCEEDED") {
-      const ids = mintedIds(receipt);
-      if (LP.wallet.account) {
-        for (const rawId of ids) {
-          const numId = Number(rawId);
-          if (Number.isInteger(numId) && numId > 0) gal.owners.set(numId, LP.wallet.account);
-        }
+      const ids = mintedIds(receipt, account);
+      for (const rawId of ids) {
+        const numId = Number(rawId);
+        if (Number.isInteger(numId) && numId > 0) gal.owners.set(numId, account);
       }
       LP.setStatus(s, "Minted! " + (ids.length ? ids.map((n) => "#" + n).join(", ") + " · " : ""), "ok", LP.explorerTx(hash), LP.short(hash));
       const see = el("button", { type: "button", className: "linklike", text: "See in gallery" });
@@ -659,24 +653,47 @@
         if (gal.mine === null) scanMine();
         $("gallery").scrollIntoView({ behavior: "smooth" });
       });
-      s.append(" · ", see);
-      if (ids.length) showPostMintCard(ids);
+      const paid = mintedPayment(receipt, account) || split(total);
+      const record = {
+        address, name: st.name || "Collection", ids, qty, total: paid.total, fee: paid.fee, hash, account, at: Date.now(),
+        images: (st.meta && st.meta.images) || [],
+        loadImage: loadCorsSafeImage,
+        draw: { emblem: drawBrandEmblem, brackets: drawHudBrackets, monogram: drawQuantumMonogram },
+      };
+      const openReceipt = () => window.LPReceipt.open(record);
+      const again = el("button", { type: "button", className: "linklike", text: "Receipt" });
+      again.addEventListener("click", openReceipt);
+      s.append(" · ", see, " · ", again);
+      if (ids.length) showPostMintCard(ids, openReceipt);
+      openReceipt();
     } else {
       LP.setStatus(s, `Transaction failed: ${LP.friendlyRevert(receipt.revert_reason)} · `, "err", LP.explorerTx(hash), LP.short(hash));
     }
     await loadInfo();
   }
 
-  function mintedIds(receipt) {
+  function mintedIds(receipt, account) {
     const out = [];
     for (const ev of receipt.events || []) {
       if (!LP.sameAddr(ev.from_address, address) || !ev.keys || !LP.sameAddr(ev.keys[0], LP.SEL.Minted)) continue;
-      if (LP.wallet.account && ev.keys[1] && !LP.sameAddr(ev.keys[1], LP.wallet.account)) continue;
+      if (ev.keys[1] && !LP.sameAddr(ev.keys[1], account)) continue;
       const first = LP.u256(ev.data[0], ev.data[1]);
       const n = LP.num(ev.data[2]);
       for (let k = 0n; k < BigInt(n) && out.length < 50; k++) out.push((first + k).toString());
     }
     return out;
+  }
+
+  /** Amount paid and platform fee from this wallet's Minted events, or null. */
+  function mintedPayment(receipt, account) {
+    let total = 0n, fee = 0n;
+    for (const ev of receipt.events || []) {
+      if (!LP.sameAddr(ev.from_address, address) || !ev.keys || !LP.sameAddr(ev.keys[0], LP.SEL.Minted)) continue;
+      if ((ev.keys[1] && !LP.sameAddr(ev.keys[1], account)) || !ev.data || ev.data.length < 7) continue;
+      total += LP.u256(ev.data[3], ev.data[4]);
+      fee += LP.u256(ev.data[5], ev.data[6]);
+    }
+    return total > 0n ? { total, fee } : null;
   }
 
   function onMintClick() {
@@ -914,7 +931,7 @@
     return out;
   }
 
-  function drawShareCard(artImg = null, celebIds = null) {
+  function drawShareCard(artImg = null) {
     const canvas = $("shareCanvas");
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
@@ -1019,18 +1036,13 @@
     const i = st.info;
     const status = LP.statusOf(i);
 
-    if (celebIds && celebIds.length) {
-      const idText = celebIds.slice(0, 5).map((id) => "#" + id).join(", ") + (celebIds.length > 5 ? " +" + (celebIds.length - 5) : "");
-      drawChip(ctx, colX, 128, `★ JUST MINTED ${idText}`, "rgba(236, 121, 107, 0.65)", "#f39486", "rgba(236, 121, 107, 0.15)");
-    } else {
-      ctx.fillStyle = "#ec796b";
-      ctx.fillRect(colX, 141, 16, 1.5);
-      ctx.fillStyle = "#a2a7ba";
-      ctx.font = '500 13px "JetBrains Mono", ui-monospace, monospace';
-      ctx.textAlign = "left";
-      ctx.textBaseline = "middle";
-      ctx.fillText("STARKNET COLLECTION · PAID MINT ONLY", colX + 26, 142);
-    }
+    ctx.fillStyle = "#ec796b";
+    ctx.fillRect(colX, 141, 16, 1.5);
+    ctx.fillStyle = "#a2a7ba";
+    ctx.font = '500 13px "JetBrains Mono", ui-monospace, monospace';
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText("STARKNET COLLECTION · PAID MINT ONLY", colX + 26, 142);
 
     // Verified + Status + Symbol chips row
     let chipX = colX;
@@ -1186,39 +1198,32 @@
     return null;
   }
 
-  async function openShareDialog(mintedTokenIds = null) {
+  async function openShareDialog() {
     const d = $("shareDialog");
     if (!d) return;
     const gen = ++shareRenderGen;
-    const celeb = Array.isArray(mintedTokenIds) && mintedTokenIds.length ? mintedTokenIds.slice() : null;
-    shareState.mintedIds = celeb;
 
     const colName = st.name || "NFT Collection";
-    const tweetText = celeb
-      ? `Just minted ${colName} (${celeb.slice(0, 4).map((x) => "#" + x).join(", ")}${celeb.length > 4 ? "…" : ""}) on ${LP.platformName} on Starknet!`
-      : `${colName}${st.info ? " · " + LP.fmtToken(st.info.price) : ""} — Mint with ${LP.symbol} on ${LP.platformName} (Starknet)`;
+    const tweetText = `${colName}${st.info ? " · " + LP.fmtToken(st.info.price) : ""} — Mint with ${LP.symbol} on ${LP.platformName} (Starknet)`;
     if ($("sharePostXBtn")) {
       $("sharePostXBtn").href = `https://x.com/intent/tweet?text=${encodeURIComponent(tweetText)}&url=${encodeURIComponent(location.href)}`;
     }
 
     let loadedImg = null;
-    drawShareCard(null, celeb);
+    drawShareCard();
     if (!d.open) d.showModal();
 
     if (document.fonts && document.fonts.ready) {
       document.fonts.ready.then(() => {
-        if (gen === shareRenderGen && !loadedImg) drawShareCard(null, celeb);
+        if (gen === shareRenderGen && !loadedImg) drawShareCard();
       }).catch(() => {});
     }
 
-    const candidates = [
-      ...(celeb && lastMintedArtwork.length ? lastMintedArtwork : []),
-      ...((st.meta && st.meta.images) || []),
-    ];
+    const candidates = (st.meta && st.meta.images) || [];
     if (candidates.length) {
       loadedImg = await loadCorsSafeImage(candidates);
       if (gen === shareRenderGen && loadedImg) {
-        drawShareCard(loadedImg, celeb);
+        drawShareCard(loadedImg);
       }
     }
   }
@@ -1238,9 +1243,8 @@
             if (!blob) { LP.toast("Could not export PNG.", "err"); return; }
             const brandSlug = String(LP.platformName || "starkquanta").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 24) || "starkquanta";
             const slug = String(st.name || "collection").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "collection";
-            const suffix = shareState.mintedIds ? "-mint-" + shareState.mintedIds[0] : "-card";
             const url = URL.createObjectURL(blob);
-            const a = el("a", { href: url, download: `${brandSlug}-${slug}${suffix}.png` });
+            const a = el("a", { href: url, download: `${brandSlug}-${slug}-card.png` });
             document.body.appendChild(a);
             a.click();
             a.remove();
