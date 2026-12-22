@@ -191,7 +191,13 @@ function makeChain() {
   return chain;
 }
 
-const ba = (str) => CallData.compile([byteArray.byteArrayFromString(str)]).map(hex);
+const ba = (str) => {
+  if (/^[\x00-\x7f]*$/.test(str)) return CallData.compile([byteArray.byteArrayFromString(str)]).map(hex);
+  // starknet.js encodes ASCII only; real contracts can hold any UTF-8 (short strings are enough here).
+  const b = Buffer.from(str, "utf8");
+  if (b.length > 30) throw new Error("ba: non-ASCII fixture too long");
+  return ["0x0", "0x" + b.toString("hex"), hex(b.length)];
+};
 const u256f = (v) => [hex(BigInt(v) & ((1n << 128n) - 1n)), hex(BigInt(v) >> 128n)];
 const entryFelts = (c) => [c.address, c.creator, hex(c.index), hex(c.createdAt), hex(c.feeBps), c.verified ? "0x1" : "0x0", c.hidden ? "0x1" : "0x0"];
 
@@ -1341,7 +1347,7 @@ const browser = await chromium.launch();
   const cspVal = cspMatch ? cspMatch[1].trim() : "";
   check(
     cspVal.includes("frame-src https://x.cartridge.gg") &&
-    cspVal.includes("script-src 'self'") &&
+    cspVal.includes("script-src 'self' https://static.cloudflareinsights.com;") &&
     cspVal.includes("style-src 'self'") &&
     cspVal.includes("object-src 'none'") &&
     cspVal.includes("frame-ancestors 'none'") &&
@@ -1394,6 +1400,67 @@ const browser = await chromium.launch();
   const violations = await page.evaluate(() => window.__cspViolations);
   check(!violations.length && !page.errors.length, `W2 Cartridge lazy-load + x.cartridge.gg iframe mounts with zero CSP/console errors ${violations.join(",")};${page.errors.join(",")}`);
   await page.context().close();
+}
+
+// O. Share cards: the real Cloudflare Pages Function against the fake chain and gateway
+{
+  const fn = await import(new URL("../functions/collection.js", import.meta.url));
+  const cfg = globalThis.window.LPCONFIG;
+  cfg.factoryAddress = FACTORY;
+  check(Object.entries(fn.SEL).every(([n, v]) => same(v, hash.getSelectorFromName(n))), "O1 share card selectors match starknet.js");
+
+  const chain = makeChain();
+  const PNG = "bafybeisharecardpng00000000000000000000000000000000000000";
+  const art = { image: `ipfs://${PNG}/a.png`, banner_image: `ipfs://${PNG}/b.png`, description: 'Night "cats" & <b>dogs</b>' };
+  chain.add({ name: "Card Cats", symbol: "CC", verified: true, price: 33n * STRK_UNIT + STRK_UNIT / 2n, contractUri: b64json(art) });
+  chain.add({ name: "\u202eCard\u200b Cats", symbol: "CC", contractUri: b64json({ image: art.image }) });
+  chain.add({ name: "Generic", symbol: "G", verified: true, contractUri: b64json({ ...art, banner_image: "https://starkquanta.com/assets/og-image.jpg" }) });
+  let down = false, requests = 0;
+  const fetcher = async (url, init = {}) => {
+    requests++;
+    if (down) throw new Error("offline");
+    if (init.method === "POST") return Response.json(answerRpc(chain, JSON.parse(init.body)));
+    const p = new URL(url).pathname.replace("/ipfs/", "");
+    if (p === CID.coll) return Response.json({ image: `ipfs://${CID.img}` });
+    if (p === CID.img) return new Response("", { headers: { "content-type": "image/svg+xml" } });
+    if (p.startsWith(PNG)) return new Response("", { headers: { "content-type": "image/png", "content-length": "1000" } });
+    return new Response("", { status: 404 });
+  };
+  const addr = (c) => (typeof c === "number" ? chain.cols[c] : c).address;
+  const cols = chain.cols.slice(-3);
+  const card = await fn.buildCard(addr(cols[0]), fetcher);
+  check(card.title === "Card Cats · 33.5 STRK · StarkQuanta" && card.image.endsWith("/b.png") && card.card === "summary_large_image", "O2 card shows name, price and banner " + JSON.stringify(card));
+  const c2 = await fn.buildCard(addr(cols[1]), fetcher);
+  check(c2.title.startsWith("Card Cats (unverified) · ") && c2.description.startsWith("Unverified collection") && c2.card === "summary", "O3 unverified is labelled; hidden and direction characters are stripped");
+  const c3 = await fn.buildCard(addr(cols[2]), fetcher);
+  check(c3.image.endsWith("/a.png"), "O4 a banner equal to the site's own image falls back to the artwork");
+  const svgCard = await fn.buildCard(addr(1), fetcher);
+  check(svgCard && svgCard.image === "", "O5 SVG artwork keeps the generic image");
+  const refused = await Promise.all([addr(2), addr(5), NOT_A_COLLECTION, "0x0", "abc", null].map((a) => fn.buildCard(a, fetcher)));
+  check(refused.every((c) => c === null), "O6 removed, wrong-token, unknown and malformed addresses keep the generic card");
+  const evil = await fn.buildCard(addr(4), fetcher);
+  const src = fs.readFileSync(path.join(SITE, "collection.html"), "utf8");
+  const out = fn.applyCard(src, evil);
+  check(!out.includes("<img src=x") && out.includes("&lt;img src=x onerror=&quot;"), "O7 hostile names are escaped");
+  const html = fn.applyCard(src, card);
+  check(["og:title", "og:image", "og:url", "twitter:image", "twitter:card"].every((k) => html.split(`="${k}" content="`).length === 2)
+    && html.includes(`="og:image" content="${card.image}"`) && !html.includes("og:image:width") && html.includes("Night &quot;cats&quot; &amp; &lt;b&gt;dogs"), "O8 tags are replaced once, without the generic image size");
+
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = fetcher;
+  const visit = (ua) => fn.onRequestGet({
+    request: new Request("https://starkquanta.com/collection?c=" + addr(cols[0]), { headers: { "user-agent": ua } }),
+    next: async () => new Response(src, { headers: { "content-type": "text/html", "x-frame-options": "DENY", etag: '"x"' } }),
+  });
+  requests = 0;
+  const human = await (await visit("Mozilla/5.0 Chrome/140")).text();
+  check(human === src && requests === 0, "O9 visitors get the static page with no lookups");
+  const bot = await visit("Twitterbot/1.0");
+  check((await bot.text()).includes("Card Cats · 33.5 STRK") && bot.headers.get("x-frame-options") === "DENY" && !bot.headers.get("etag"), "O10 bots get the card and the security headers are kept");
+  down = true;
+  check((await (await visit("TelegramBot")).text()) === src, "O11 bots get the generic page when Starknet is unreachable");
+  globalThis.fetch = realFetch;
+  delete globalThis.window;
 }
 
 // P1. Countdown upcoming -> live transition without stack overflow

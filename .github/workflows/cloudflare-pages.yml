@@ -5,6 +5,7 @@ on:
     branches: ["main"]
     paths:
       - "site/**"
+      - "functions/**"
       - "dev-tests/smoke-check.mjs"
       - ".github/workflows/cloudflare-pages.yml"
   workflow_dispatch:
