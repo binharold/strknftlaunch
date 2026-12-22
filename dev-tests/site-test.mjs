@@ -2081,6 +2081,152 @@ for (const mode of ["unknown", "changed"]) {
   await page.context().close();
 }
 
+// R. Regressions: duplicate launch, creator panel data loss, home search / retry, metadata retry
+{
+  const chain = makeChain();
+  const page = await openPage(browser, chain);
+  await page.goto(BASE + "create.html");
+  await page.fill("#fName", "Only Once");
+  await page.fill("#fSymbol", "ONCE");
+  await page.fill("#fImage", "ipfs://" + CID.img);
+  await page.fill("#fPrice", "1");
+  await page.fill("#fSupply", "10");
+  await page.check("#ack1"); await page.check("#ack2");
+  await connectWallet(page);
+  await page.evaluate(() => { const b = document.getElementById("createBtn"); b.click(); b.click(); });
+  await page.waitForSelector("dialog.dialog[open]");
+  await page.waitForTimeout(300);
+  check(await page.locator("dialog.dialog[open]").count() === 1, "R1 a double click opens one launch confirmation");
+  while (await page.locator("dialog.dialog[open]").count() > 1) await page.locator("dialog.dialog[open] .btn-ghost").last().click();
+  await page.click("dialog.dialog[open] .btn-primary");
+  await page.waitForSelector("#successPanel:not([hidden])");
+  await page.click("#createBtn");
+  await page.waitForTimeout(400);
+  check(!(await page.locator("dialog.dialog[open]").count()) && (await text(page, "#createStatus")).includes("already launched"),
+    "R2 the same form cannot be launched twice by accident");
+  if (await page.locator("dialog.dialog[open]").count()) await page.click("dialog.dialog[open] .btn-ghost");
+  await page.fill("#fName", "Second Drop");
+  await page.click("#createBtn");
+  await page.waitForSelector("dialog.dialog[open]");
+  check(chain.invokes.length === 1 && !page.errors.length, "R3 an edited form can be launched as a new collection");
+  await page.context().close();
+}
+
+{
+  const chain = makeChain();
+  const col = chain.cols[0];
+  col.contractUri = b64json({ name: col.name, description: "Old", image: "ipfs://" + CID.img, twitter: "@old", telegram: "https://t.me/superposed" });
+  col.mintStart = NOW + 86400;
+  const page = await openPage(browser, chain);
+  await page.goto(BASE + "manage.html?c=" + col.address);
+  await connectWallet(page);
+  await page.waitForFunction(() => !document.getElementById("priceBtn").disabled);
+  await page.fill("#pDesc", "Unsaved text");
+  await page.fill("#supplyInput", "600");
+  await page.fill("#priceInput", "50");
+  await page.click("#priceBtn");
+  await page.click("dialog.dialog[open] .btn-primary");
+  await page.waitForFunction(() => document.getElementById("overview").textContent.includes("50 STRK"));
+  check(await page.inputValue("#pDesc") === "Unsaved text" && await page.inputValue("#supplyInput") === "600",
+    "R4 saving one setting keeps unsaved edits in the others");
+  await page.fill("#pX", "");
+  await page.click("#profileBtn");
+  await page.click("dialog.dialog[open] .btn-primary");
+  await page.waitForFunction(() => document.getElementById("profileStatus").textContent.startsWith("Done"));
+  const prof = JSON.parse(Buffer.from(col.contractUri.split(",")[1], "base64").toString("utf8"));
+  check(prof.description === "Unsaved text" && prof.telegram === "https://t.me/superposed" && !("twitter" in prof) && !("x" in prof),
+    "R5 saving the profile keeps extra on-chain fields and can clear a link");
+  await page.click("#startNowBtn");
+  await page.click("dialog.dialog[open] .btn-primary");
+  await page.waitForFunction(() => document.getElementById("overview").textContent.includes("At launch"));
+  check(await page.inputValue("#startInput") === "", "R6 the old mint start is cleared after opening the mint now");
+  check(!page.errors.length, "R7 no console errors " + page.errors.join(" | "));
+
+  // The current profile cannot be read (IPFS down): saving must warn that it replaces everything.
+  col.contractUri = "ipfs://bafybeimissingprofile0000000000000000000000000000000000";
+  await page.reload();
+  await page.waitForFunction(() => document.getElementById("mName").textContent === "Superposed");
+  if (!(await text(page, "#walletBtn")).includes("…")) await connectWallet(page);
+  await page.waitForFunction(() => !document.getElementById("profileBtn").disabled);
+  check((await text(page, "#profileStatus")).includes("could not be loaded"), "R8 an unreadable profile is reported instead of looking empty");
+  await page.fill("#pDesc", "Replacement");
+  await page.click("#profileBtn");
+  check((await text(page, "dialog.dialog[open]")).includes("replaces the whole profile"), "R9 replacing an unreadable profile needs an explicit confirmation");
+  await page.context().close();
+}
+
+{
+  const chain = makeChain();
+  const page = await openPage(browser, chain);
+  await page.clock.install();
+  chain.rpcDown = true;
+  await page.goto(BASE + "index.html");
+  await page.waitForFunction(() => document.getElementById("msg").textContent.includes("could not be reached"), null, { timeout: 60000 }).catch(() => {});
+  for (let i = 0; i < 40 && !(await text(page, "#msg")).includes("could not be reached"); i++) { await page.clock.runFor(1000); await page.waitForTimeout(50); }
+  chain.rpcDown = false;
+  for (let i = 0; i < 40 && !(await page.locator("#grid a.c-card").count()); i++) { await page.clock.runFor(1000); await page.waitForTimeout(50); }
+  check(await page.locator("#grid a.c-card").count() > 0, "R10 home recovers by itself after a network outage");
+  chain.rpcDown = true;
+  await page.fill("#search", chain.cols[0].address);
+  for (let i = 0; i < 60 && (await page.locator("#msg").isHidden()); i++) { await page.clock.runFor(1000); await page.waitForTimeout(50); }
+  const m = await text(page, "#msg");
+  check(m.includes("could not be reached") && !m.includes("not a collection"), "R11 an outage is not reported as a fake collection");
+  await page.context().close();
+}
+
+{
+  const chain = makeChain();
+  const page = await openPage(browser, chain);
+  // The registry check of the first address answers late, after a second address was searched.
+  const [slow, fast] = [chain.cols[0], chain.cols[1]];
+  await page.goto(BASE + "index.html");
+  await page.waitForSelector("#grid a.c-card");
+  let held = 0;
+  await page.route("https://rpc.test/**", async (route) => {
+    const body = route.request().postData();
+    if (body.includes(BigInt(slow.address).toString(16)) && !body.includes(BigInt(fast.address).toString(16))) { held++; await new Promise((r) => setTimeout(r, 1200)); }
+    await route.fallback();
+  });
+  await page.fill("#search", slow.address);
+  await page.waitForTimeout(500);
+  await page.fill("#search", fast.address);
+  await page.waitForFunction((a) => { const c = document.querySelectorAll("#grid a.c-card"); return c.length === 1 && c[0].href.endsWith(a); }, fast.address);
+  await page.waitForTimeout(3500);
+  check(held > 0 && (await page.locator("#grid a.c-card").getAttribute("href")).endsWith(fast.address), "R12 a late answer does not replace a newer address search");
+  await page.context().close();
+}
+
+{
+  const chain = makeChain();
+  const col = chain.cols[0];
+  col.contractUri = "ipfs://" + CID.coll;
+  const page = await openPage(browser, chain);
+  await page.clock.install();
+  let down = true;
+  for (const g of ["https://ipfs.io/ipfs/**", "https://dweb.link/ipfs/**", "https://gateway.pinata.cloud/ipfs/**", "https://ipfs.filebase.io/ipfs/**"])
+    await page.route(g, (r) => (down ? r.fulfill({ status: 504, body: "" }) : r.fallback()));
+  await page.goto(BASE + "collection.html?c=" + col.address);
+  await page.waitForFunction(() => document.getElementById("cName").textContent === "Superposed");
+  await page.waitForTimeout(300);
+  down = false;
+  for (let i = 0; i < 70 && !(await page.locator("body").innerText()).includes("Cats from IPFS."); i++) { await page.clock.runFor(1000); await page.waitForTimeout(30); }
+  check((await page.locator("body").innerText()).includes("Cats from IPFS."), "R13 collection artwork and description load once IPFS is back, without a reload");
+  await page.context().close();
+}
+
+// Every visible text field has an accessible name.
+{
+  const page = await openPage(browser, makeChain());
+  const missing = [];
+  for (const f of fs.readdirSync(SITE).filter((x) => x.endsWith(".html"))) {
+    await page.goto(BASE + f);
+    missing.push(...(await page.evaluate(() => [...document.querySelectorAll("input:not([type=hidden]):not([type=file]), select, textarea")]
+      .filter((n) => !n.labels.length && !n.getAttribute("aria-label") && !n.getAttribute("aria-labelledby")).map((n) => n.id || n.name))).map((id) => f + "#" + id));
+  }
+  check(!missing.length, "R14 form fields have an accessible name " + missing.join(", "));
+  await page.context().close();
+}
+
 await browser.close();
 server.close();
 console.log(`\n${checks - failures}/${checks} checks passed`);

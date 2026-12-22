@@ -196,7 +196,12 @@
       Object.assign(st, { info: d.info, name: d.name, symbol: d.symbol });
       if (d.contractUri !== st.contractUri) {
         st.contractUri = d.contractUri;
-        LP.fetchJson(d.contractUri).then((j) => { st.meta = LP.parseCollectionMeta(j); renderMeta(); });
+        LP.fetchJson(d.contractUri).then((j) => {
+          if (st.contractUri !== d.contractUri) return; // changed again meanwhile
+          st.meta = LP.parseCollectionMeta(j);
+          renderMeta();
+          if (!j) st.contractUri = ""; // not readable (IPFS gateways down?): try again on a later refresh
+        });
       }
       if (!LP.tokenOk(d.info) && !st.blocked) {
         st.blocked = "Wrong payment token";

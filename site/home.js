@@ -72,6 +72,15 @@
     return true;
   }
 
+  /** Matching rows in the chosen order. */
+  function sortedMatches() {
+    const list = home.rows.filter(matches);
+    if (home.sort === "price-asc") list.sort((a, b) => (a.info.price < b.info.price ? -1 : a.info.price > b.info.price ? 1 : 0));
+    else if (home.sort === "price-desc") list.sort((a, b) => (b.info.price < a.info.price ? -1 : b.info.price > a.info.price ? 1 : 0));
+    else if (home.sort === "minted-desc") list.sort((a, b) => (b.info.minted < a.info.minted ? -1 : b.info.minted > a.info.minted ? 1 : 0));
+    return list;
+  }
+
   /** Loads details until `target` matching rows exist (or the registry is exhausted). */
   async function ensure(target) {
     if (home.loading) return;
@@ -206,6 +215,7 @@
       const d = home.direct;
       if (d === "loading") { $("grid").replaceChildren(...skeletons(1)); message(""); return; }
       if (d === "none") { $("grid").replaceChildren(); message("This address is not a collection of this launchpad. Do not mint from it here."); return; }
+      if (d === "error") { $("grid").replaceChildren(); message("Starknet could not be reached, so this address was not checked. Please search again in a moment."); return; }
       if (d === "hidden") { $("grid").replaceChildren(); message("This collection was removed from the launchpad (reported as unsafe)."); return; }
       $("grid").replaceChildren(cardFor(d));
       message("");
@@ -214,10 +224,7 @@
     if (!home.platform && !home.error) { $("grid").replaceChildren(...skeletons(8)); message(""); return; }
     if (home.error && !home.rows.length) { $("grid").replaceChildren(); message("Starknet could not be reached. Please try again in a moment."); return; }
 
-    const list = home.rows.filter(matches);
-    if (home.sort === "price-asc") list.sort((a, b) => (a.info.price < b.info.price ? -1 : a.info.price > b.info.price ? 1 : 0));
-    else if (home.sort === "price-desc") list.sort((a, b) => (b.info.price < a.info.price ? -1 : b.info.price > a.info.price ? 1 : 0));
-    else if (home.sort === "minted-desc") list.sort((a, b) => (b.info.minted < a.info.minted ? -1 : b.info.minted > a.info.minted ? 1 : 0));
+    const list = sortedMatches();
     const visible = list.slice(0, home.shown);
     const nodes = visible.map(cardFor);
     if (home.loading && visible.length < home.shown && hasMore()) nodes.push(...skeletons(Math.min(4, home.shown - visible.length)));
@@ -250,6 +257,17 @@
     }
   }
 
+  /** First read of the registry; refreshVisible() calls it again while it keeps failing. */
+  let starting = false;
+  async function start() {
+    if (starting) return;
+    starting = true;
+    if (!home.platform) await loadPlatform();
+    starting = false;
+    render();
+    if (home.platform) ensure(home.shown);
+  }
+
   async function loadFeatured() {
     const genAddr = LP.isAddress(LP.C.genesisCollection) ? LP.addr64(LP.C.genesisCollection) : "";
     const list = (Array.isArray(LP.C.featured) ? LP.C.featured : [])
@@ -277,23 +295,29 @@
   }
 
   async function searchAddress(addr) {
+    const query = home.search;
+    const current = () => home.search === query; // false once the visitor typed something else
     home.direct = "loading";
     render();
     try {
       const v = await LP.verifyCollection(addr);
+      if (!current()) return;
       if (!v.ok) { home.direct = "none"; render(); return; }
       if (v.entry.hidden) { home.direct = "hidden"; render(); return; }
       const [d] = await LP.loadCollections([v.entry.collection]);
-      home.direct = d && LP.tokenOk(d.info) ? { entry: v.entry, ...d } : "none";
+      if (!current()) return;
+      home.direct = !d ? "error" : LP.tokenOk(d.info) ? { entry: v.entry, ...d } : "none";
     } catch (_) {
-      home.direct = "none";
+      if (!current()) return;
+      home.direct = "error";
     }
-    if (LP.isAddress(home.search)) render();
+    render();
   }
 
   async function refreshVisible() {
-    if (document.hidden || home.loading || !home.rows.length) return;
-    const visible = home.rows.filter(matches).slice(0, home.shown);
+    if (document.hidden || home.loading) return;
+    if (!home.rows.length) { if (home.error) start(); return; } // the first read failed: try again
+    const visible = sortedMatches().slice(0, home.shown);
     try {
       const details = await LP.loadCollections(visible.map((r) => r.entry.collection));
       visible.forEach((row, k) => { if (details[k]) Object.assign(row, { info: details[k].info }); });
@@ -398,7 +422,7 @@
       $("statCount").textContent = "Soon";
       return;
     }
-    loadPlatform().then(() => { render(); if (home.platform) ensure(home.shown); });
+    start();
     loadFeatured();
     setInterval(tick, 1000);
     setInterval(refreshVisible, 30000);

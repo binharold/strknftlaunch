@@ -54,7 +54,7 @@
       <div class="panel" id="openBox">
         <h3>Open a collection by address</h3>
         <p class="panel-sub">For collections whose ownership was moved to you.</p>
-        <div class="row-wrap"><input id="openAddr" type="text" placeholder="0x…" spellcheck="false" class="search"><button class="btn btn-ghost" id="openBtn" type="button">Open</button></div>
+        <div class="row-wrap"><input id="openAddr" aria-label="Collection address" type="text" placeholder="0x…" spellcheck="false" class="search"><button class="btn btn-ghost" id="openBtn" type="button">Open</button></div>
       </div>
     </div>
 
@@ -127,7 +127,7 @@
           <div class="action">
             <label class="label" for="royaltyAddr">Royalty receiver and rate (max 10%)</label>
             <input id="royaltyAddr" type="text" spellcheck="false">
-            <div class="row-wrap"><div class="input-suffix"><input id="royaltyPct" type="text" inputmode="decimal"><span>%</span></div><button class="btn btn-ghost" id="royaltyBtn" type="button">Update</button></div>
+            <div class="row-wrap"><div class="input-suffix"><input id="royaltyPct" aria-label="Royalty percent" type="text" inputmode="decimal"><span>%</span></div><button class="btn btn-ghost" id="royaltyBtn" type="button">Update</button></div>
           </div>
           <p class="status" id="payoutStatus" role="status"></p>
         </div>

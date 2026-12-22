@@ -9,6 +9,8 @@
 
   const address = LP.isAddress(LP.getParam("c")) ? LP.addr64(LP.getParam("c")) : "";
   const st = { entry: null, info: null, name: "", contractUri: "", hiddenUri: "", baseUri: "", royalty: null, profile: null, loadedFor: "" };
+  const filled = {}; // last value written to each input from the chain: anything else is an unsaved edit
+  let acting = false;
 
   const val = (id) => String($(id).value || "").trim();
 
@@ -31,8 +33,8 @@
       return;
     }
     msg("Loading your collections…");
+    const account = LP.wallet.account;
     try {
-      const account = LP.wallet.account;
       const n = LP.num((await LP.call(LP.factory, LP.SEL.creator_collection_count, [account]))[0]);
       const idx = Array.from({ length: Math.min(n, 200) }, (_, k) => n - 1 - k);
       const res = await LP.rpcMany("starknet_call", idx.map((k) => LP.callReq(LP.factory, LP.SEL.creator_collection_at, [account, LP.toHex(k)])));
@@ -55,6 +57,7 @@
       }));
     } catch (e) {
       console.warn(e);
+      if (account !== LP.wallet.account) return;
       msg("Starknet could not be reached. Please try again.");
     }
   }
@@ -82,32 +85,43 @@
 
   const isOwner = () => !!(LP.wallet.account && st.info && LP.sameAddr(LP.wallet.account, st.info.owner));
 
-  function fillInputs() {
+  /** The collection has a profile on-chain, but its JSON could not be read (e.g. IPFS is down). */
+  const profileUnread = () => !!st.contractUri && !st.profile;
+
+  /** Writes on-chain values into the form. Unsaved edits stay, except in the fields just saved. */
+  function fillInputs(saved = []) {
     const i = st.info;
-    $("priceInput").value = LP.formatUnits(i.price, LP.decimals, 18).replace(/,/g, "");
-    $("limitInput").value = String(i.maxPerWallet);
-    $("supplyInput").value = "";
+    const put = (id, v) => {
+      if (!(id in filled) || saved.includes(id) || $(id).value === filled[id]) $(id).value = v;
+      filled[id] = $(id).value === v ? v : filled[id];
+    };
+    put("priceInput", LP.formatUnits(i.price, LP.decimals, 18).replace(/,/g, ""));
+    put("limitInput", String(i.maxPerWallet));
+    put("supplyInput", "");
     $("supplyInput").placeholder = `${i.minted} – ${i.supply - 1n}`;
-    $("treasuryInput").value = i.treasury;
+    put("treasuryInput", i.treasury);
     // Never prefill a guess: if the current receiver could not be read, the owner types it.
-    $("royaltyAddr").value = st.royalty ? st.royalty.receiver : "";
+    put("royaltyAddr", st.royalty ? st.royalty.receiver : "");
     $("royaltyAddr").placeholder = st.royalty ? "" : "0x… current receiver could not be read, enter it";
-    $("royaltyPct").value = String((st.royalty ? st.royalty.bps : i.royaltyBps) / 100);
-    $("hiddenInput").value = st.hiddenUri;
-    $("revealInput").value = st.baseUri;
+    put("royaltyPct", String((st.royalty ? st.royalty.bps : i.royaltyBps) / 100));
+    put("hiddenInput", st.hiddenUri);
+    put("revealInput", st.baseUri);
+    let start = "";
     if (i.mintStart) {
       const dt = new Date(i.mintStart * 1000);
       const pad = (x) => String(x).padStart(2, "0");
-      $("startInput").value = `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
+      start = `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
     }
+    put("startInput", start);
     const raw = st.profile ? st.profile.raw : {};
     const str = (v) => (typeof v === "string" ? v : "");
-    $("pDesc").value = str(raw.description);
-    $("pImage").value = str(raw.image);
-    $("pBanner").value = str(raw.banner_image || raw.banner);
-    $("pWebsite").value = str(raw.external_link || raw.website);
-    $("pX").value = str(raw.x || raw.twitter);
-    $("pDiscord").value = str(raw.discord);
+    put("pDesc", str(raw.description));
+    put("pImage", str(raw.image));
+    put("pBanner", str(raw.banner_image || raw.banner));
+    put("pWebsite", str(raw.external_link || raw.website));
+    put("pX", str(raw.x || raw.twitter));
+    put("pDiscord", str(raw.discord));
+    if (profileUnread()) LP.setStatus($("profileStatus"), "The current profile could not be loaded. Reload the page in a moment before you edit it.", "err");
   }
 
   function renderOverview() {
@@ -156,10 +170,10 @@
     else $("banners").replaceChildren();
   }
 
-  async function reload() {
+  async function reload(saved) {
     try {
       await load();
-      fillInputs();
+      fillInputs(saved);
       renderOverview();
     } catch (e) {
       console.warn(e);
@@ -167,12 +181,18 @@
     }
   }
 
-  /** Confirm → sign → wait → reload. */
+  /** Confirm → sign → wait → reload. opts.saves: inputs whose value this action stores. */
   async function act(statusId, title, rows, calls, opts) {
     if (!isOwner()) { LP.setStatus($(statusId), "Only the owner can do this.", "err"); return; }
-    if (!(await LP.confirmDialog(title, rows, opts))) return;
-    const r = await LP.runTx(calls, $(statusId));
-    if (r) await reload();
+    if (acting) { LP.setStatus($(statusId), "Finish the action in progress first.", "err"); return; }
+    acting = true;
+    try {
+      if (!(await LP.confirmDialog(title, rows, opts))) return;
+      const r = await LP.runTx(calls, $(statusId));
+      if (r) await reload(opts && opts.saves);
+    } finally {
+      acting = false;
+    }
   }
   const fail = (statusId, text) => LP.setStatus($(statusId), text, "err");
   const callOf = (entry_point, calldata = []) => [{ contract_address: address, entry_point, calldata }];
@@ -258,9 +278,9 @@
       const t = Date.parse(val("startInput"));
       if (!Number.isFinite(t)) return fail("saleStatus", "Pick a date and time.");
       const ts = Math.floor(t / 1000);
-      act("saleStatus", "Change the mint start?", [["New start", LP.fmtDate(ts)]], callOf("set_mint_start", [LP.toHex(ts)]));
+      act("saleStatus", "Change the mint start?", [["New start", LP.fmtDate(ts)]], callOf("set_mint_start", [LP.toHex(ts)]), { saves: ["startInput"] });
     });
-    $("startNowBtn").addEventListener("click", () => act("saleStatus", "Open minting now?", [["Mint start", "Immediately"]], callOf("set_mint_start", ["0x0"])));
+    $("startNowBtn").addEventListener("click", () => act("saleStatus", "Open minting now?", [["Mint start", "Immediately"]], callOf("set_mint_start", ["0x0"]), { saves: ["startInput"] }));
     $("firstMintBtn").addEventListener("click", () => {
       const blocker = firstMintBlocker();
       if (blocker) return fail("saleStatus", blocker);
@@ -287,12 +307,12 @@
       if (p <= 0n) return fail("priceStatus", "The price cannot be 0: free mints are not possible.");
       if (p < LP.MIN_PRICE) return fail("priceStatus", `The price cannot be below ${LP.MIN_PRICE_TEXT} ${LP.symbol}.`);
       const fee = (p * BigInt(st.info.feeBps)) / 10000n;
-      act("priceStatus", "Change the price?", [["Old price", LP.fmtToken(st.info.price)], ["New price", LP.fmtToken(p)], ["You receive per mint", LP.fmtToken(p - fee)]], callOf("set_mint_price", LP.u256Calldata(p)));
+      act("priceStatus", "Change the price?", [["Old price", LP.fmtToken(st.info.price)], ["New price", LP.fmtToken(p)], ["You receive per mint", LP.fmtToken(p - fee)]], callOf("set_mint_price", LP.u256Calldata(p)), { saves: ["priceInput"] });
     });
     $("limitBtn").addEventListener("click", () => {
       const v = val("limitInput");
       if (!/^\d{1,9}$/.test(v) || Number(v) > LP.MAX_U32) return fail("priceStatus", "Whole number, 0 = unlimited.");
-      act("priceStatus", "Change the wallet limit?", [["Max per wallet", Number(v) ? v : "Unlimited"]], callOf("set_max_per_wallet", [LP.toHex(Number(v))]));
+      act("priceStatus", "Change the wallet limit?", [["Max per wallet", Number(v) ? v : "Unlimited"]], callOf("set_max_per_wallet", [LP.toHex(Number(v))]), { saves: ["limitInput"] });
     });
     $("supplyBtn").addEventListener("click", () => {
       const v = val("supplyInput");
@@ -301,7 +321,7 @@
       if (n >= st.info.supply) return fail("priceStatus", "Max supply can only go down.");
       if (n < st.info.minted) return fail("priceStatus", `Cannot go below the ${st.info.minted} already minted.`);
       act("priceStatus", "Reduce max supply?", [["Current max", String(st.info.supply)], ["New max", String(n)]], callOf("reduce_max_supply", LP.u256Calldata(n)),
-        { danger: true, note: "This cannot be undone: supply can never be raised again.", okText: "Reduce supply" });
+        { saves: ["supplyInput"], danger: true, note: "This cannot be undone: supply can never be raised again.", okText: "Reduce supply" });
     });
 
     $("treasuryBtn").addEventListener("click", () => {
@@ -309,7 +329,7 @@
       if (!LP.isAddress(a)) return fail("payoutStatus", "Not a valid Starknet address.");
       if (LP.sameAddr(a, LP.paymentToken) || LP.sameAddr(a, LP.factory) || LP.sameAddr(a, address)) return fail("payoutStatus", "This address cannot receive payouts.");
       act("payoutStatus", "Change the payout wallet?", [["New payout wallet", LP.addr64(a)]], callOf("set_treasury", [LP.addr64(a)]),
-        { note: "Double-check the address: future mint income goes there." });
+        { saves: ["treasuryInput"], note: "Double-check the address: future mint income goes there." });
     });
     $("royaltyBtn").addEventListener("click", () => {
       const a = val("royaltyAddr");
@@ -318,19 +338,19 @@
       if (bad) return fail("payoutStatus", bad);
       if (!/^\d{1,2}(\.\d{1,2})?$/.test(r) || Math.round(Number(r) * 100) > LP.LIMITS.maxRoyaltyBps) return fail("payoutStatus", "Royalty: 0 to 10.");
       const bps = Math.round(Number(r) * 100);
-      act("payoutStatus", "Change the royalty?", [["Receiver", LP.addr64(a)], ["Rate", LP.fmtBps(bps)]], callOf("set_royalty", [LP.addr64(a), LP.toHex(bps)]));
+      act("payoutStatus", "Change the royalty?", [["Receiver", LP.addr64(a)], ["Rate", LP.fmtBps(bps)]], callOf("set_royalty", [LP.addr64(a), LP.toHex(bps)]), { saves: ["royaltyAddr", "royaltyPct"] });
     });
 
     $("hiddenBtn").addEventListener("click", () => {
       const u = val("hiddenInput");
       if (!uriOk(u, false)) return fail("metaStatus", "Use an ipfs://, ar:// or https:// link to a JSON file.");
-      act("metaStatus", "Change the placeholder metadata?", [["New URI", u.length > 80 ? u.slice(0, 77) + "…" : u]], callOf("set_unrevealed_uri", LP.encodeByteArray(u)));
+      act("metaStatus", "Change the placeholder metadata?", [["New URI", u.length > 80 ? u.slice(0, 77) + "…" : u]], callOf("set_unrevealed_uri", LP.encodeByteArray(u)), { saves: ["hiddenInput"] });
     });
     $("revealBtn").addEventListener("click", () => {
       const u = val("revealInput");
       if (!uriOk(u, true)) return fail("metaStatus", "Use an ipfs://, ar:// or https:// folder link ending with “/”.");
       act("metaStatus", "Reveal the collection?", [["Metadata folder", u], ["Token 1 will read", u + "1"]], callOf("reveal", LP.encodeByteArray(u)),
-        { note: "Check that " + u + "1 opens the right JSON before you sign." });
+        { saves: ["revealInput"], note: "Check that " + u + "1 opens the right JSON before you sign." });
     });
     $("freezeBtn").addEventListener("click", () => {
       if (val("freezeInput") !== "FREEZE") return fail("metaStatus", "Type FREEZE to confirm.");
@@ -339,7 +359,9 @@
     });
 
     $("profileBtn").addEventListener("click", () => {
-      const profile = { name: st.name };
+      // Keep fields this form does not show; the ones it does show are written again below.
+      const profile = { ...(st.profile ? st.profile.raw : {}), name: st.name };
+      for (const k of ["description", "image", "banner_image", "banner", "external_link", "website", "x", "twitter", "discord"]) delete profile[k];
       const add = (k, v) => { if (v) profile[k] = v; };
       const image = val("pImage");
       const bannerUrl = val("pBanner");
@@ -359,7 +381,10 @@
       add("discord", discord);
       const uri = LP.jsonDataUri(profile);
       if (LP.utf8Len(uri) > LP.LIMITS.maxContractUri) return fail("profileStatus", "Too long to store on-chain. Shorten the description.");
-      act("profileStatus", "Save the collection profile?", [["Description", (profile.description || "—").slice(0, 80)], ["Image", image || "—"]], callOf("set_contract_uri", LP.encodeByteArray(uri)));
+      act("profileStatus", "Save the collection profile?", [["Description", (profile.description || "—").slice(0, 80)], ["Image", image || "—"]], callOf("set_contract_uri", LP.encodeByteArray(uri)), {
+        saves: ["pDesc", "pImage", "pBanner", "pWebsite", "pX", "pDiscord"],
+        ...(profileUnread() ? { danger: true, note: "The current profile could not be loaded. Saving now replaces the whole profile: every field you left empty is lost.", okText: "Replace profile" } : {}),
+      });
     });
   }
 
